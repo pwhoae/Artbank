@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>電池健康 · Battery Insights</title>
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --card: rgba(255,255,255,.82);
+    --card-solid: #ffffff;
+    --ink: #1d1d1f;
+    --muted: #6e6e73;
+    --faint: #8e8e93;
+    --hairline: rgba(0,0,0,.07);
+    --blue: #0071e3;
+    --green: #248a3d;
+    --green-bright: #30d158;
+    --orange: #f08c00;
+    --red: #d70015;
+    --radius: 22px;
+    --radius-sm: 12px;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,.035), 0 4px 16px rgba(0,0,0,.045);
+    --shadow-lg: 0 10px 36px rgba(0,0,0,.09), 0 2px 8px rgba(0,0,0,.04);
+    --ease: cubic-bezier(.32,.72,0,1);
+    --ease-out: cubic-bezier(.16,1,.3,1);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; overflow-x: hidden; background: var(--bg); color: var(--ink); font-family: var(--font);
+    font-size: 14px; line-height: 1.58; -webkit-font-smoothing: antialiased;
+    letter-spacing: -.01em;
+  }
+  ::selection { background: rgba(0,113,227,.18); }
+
+  /* scroll progress */
+  #progress { position: fixed; top: 0; left: 0; height: 2px; width: 100%; z-index: 60;
+    background: linear-gradient(90deg, var(--blue), #7ac0ff); transform: scaleX(0); transform-origin: left center; }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px 80px; }
+
+  /* hero */
+  .hero { position: relative; padding: 62px 0 34px; }
+  .hero-glow {
+    position: absolute; top: -170px; right: -120px; width: 520px; height: 520px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(0,113,227,.16), rgba(48,209,88,.10) 42%, transparent 70%);
+    filter: blur(12px); animation: float 16s ease-in-out infinite alternate; pointer-events: none;
+  }
+  @keyframes float { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(-40px,36px,0) scale(1.12); } }
+  .brand-row { display: flex; align-items: center; gap: 16px; position: relative; }
+  .logo {
+    width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; font-size: 27px;
+    background: linear-gradient(145deg, #ffffff, #edf7f0); box-shadow: var(--shadow-sm);
+    border: 1px solid rgba(0,0,0,.04); animation: logoIn 1s var(--ease) both;
+  }
+  @keyframes logoIn { from { opacity:0; transform: scale(.7) rotate(-12deg); } to { opacity:1; transform:none; } }
+  .eyebrow { margin: 0 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .16em; color: var(--blue); }
+  h1 { font-size: clamp(30px, 4.2vw, 46px); line-height: 1.08; margin: 0; font-weight: 700; letter-spacing: -.035em; }
+  h1 .thin { font-weight: 400; color: var(--muted); }
+  .sub { color: var(--muted); margin: 6px 0 0; font-size: 14px; }
+  .hero-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 26px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 999px;
+    background: var(--card-solid); border: 1px solid var(--hairline); box-shadow: var(--shadow-sm);
+    font-size: 12px; color: var(--muted); backdrop-filter: blur(12px);
+  }
+  .pill b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pill.live { border-color: rgba(48,209,88,.3); background: linear-gradient(135deg, #fff, #f2fbf5); }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green-bright); box-shadow: 0 0 0 0 rgba(48,209,88,.5); animation: pulse 2.4s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(48,209,88,.5); } 70% { box-shadow: 0 0 0 8px rgba(48,209,88,0); } 100% { box-shadow: 0 0 0 0 rgba(48,209,88,0); } }
+
+  /* sticky nav */
+  .tabbar {
+    position: sticky; top: 0; z-index: 40; display: flex; gap: 2px; flex-wrap: wrap;
+    padding: 10px 0; margin-bottom: 12px; border-bottom: 1px solid var(--hairline);
+    background: rgba(245,245,247,.74); backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+  }
+  .tabbar a {
+    color: var(--muted); text-decoration: none; font-size: 12.5px; padding: 7px 12px; border-radius: 9px;
+    transition: color .3s var(--ease), background .3s var(--ease); white-space: nowrap;
+  }
+  .tabbar a:hover { color: var(--blue); background: rgba(0,113,227,.06); }
+  .tabbar a.on { color: var(--blue); background: rgba(0,113,227,.09); font-weight: 600; }
+
+  /* sections & reveal */
+  section { margin-top: 46px; scroll-margin-top: 74px; }
+  h2 { font-size: 21px; margin: 0 0 4px; font-weight: 700; letter-spacing: -.025em; }
+  h2 .num { color: var(--blue); font-size: 13px; font-weight: 700; margin-right: 10px; font-variant-numeric: tabular-nums; vertical-align: 2px; }
+  .lead { color: var(--muted); margin: 0 0 18px; font-size: 13px; }
+  h3 { font-size: 15px; margin: 0 0 10px; font-weight: 650; letter-spacing: -.02em; }
+
+  .reveal { opacity: 0; transform: translateY(26px); transition: opacity .85s var(--ease-out), transform .85s var(--ease-out); transition-delay: var(--d, 0s); }
+  .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+
+  .card {
+    background: var(--card); border: 1px solid var(--hairline); border-radius: var(--radius);
+    box-shadow: var(--shadow-sm); padding: 20px 22px; backdrop-filter: blur(18px);
+    transition: transform .55s var(--ease), box-shadow .55s var(--ease), border-color .55s var(--ease);
+  }
+  .card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); border-color: rgba(0,113,227,.14); }
+  .grid { display: grid; gap: 16px; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); }
+  .two { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+
+  .kpi { padding: 19px 20px 17px; }
+  .kpi .label { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 7px; font-weight: 500; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+  .kpi .value { font-size: 30px; font-weight: 700; letter-spacing: -.045em; margin-top: 8px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .kpi .value small { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 2px; letter-spacing: 0; }
+  .kpi .delta { font-size: 11.5px; margin-top: 6px; color: var(--faint); }
+  .kpi .delta.down { color: var(--red); }
+
+  /* segmented control */
+  .toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .toolbar > label { font-size: 12px; color: var(--muted); }
+  .segmented { position: relative; display: inline-flex; background: rgba(0,0,0,.055); border-radius: 11px; padding: 3px; }
+  .segmented .thumb {
+    position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px)/3);
+    background: #fff; border-radius: 8px; box-shadow: 0 1px 5px rgba(0,0,0,.13);
+    transition: transform .5s var(--ease); pointer-events: none;
+  }
+  .segmented button {
+    position: relative; z-index: 1; border: 0; background: none; cursor: pointer; font-family: var(--font);
+    font-size: 12px; color: var(--muted); padding: 6px 15px; transition: color .35s var(--ease); min-width: 74px;
+  }
+  .segmented button.on { color: var(--ink); font-weight: 600; }
+  .ghost-btn {
+    font-family: var(--font); font-size: 12px; color: var(--blue); background: transparent;
+    border: 1px solid rgba(0,113,227,.22); border-radius: 999px; padding: 6px 14px; cursor: pointer;
+    transition: background .35s var(--ease), transform .35s var(--ease);
+  }
+  .ghost-btn:hover { background: rgba(0,113,227,.07); }
+  .ghost-btn:active { transform: scale(.96); }
+  .ghost-btn.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; margin-left: auto; }
+  .legend i { display: inline-block; width: 15px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
+  svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+  .gridline { stroke: var(--hairline); stroke-width: 1; stroke-dasharray: 3 4; }
+  .tick { fill: var(--faint); font-size: 10px; font-family: var(--font); }
+  .pt { stroke: #fff; stroke-width: 1.6; cursor: default; transition: r .25s var(--ease), filter .25s var(--ease); }
+  .pt:hover { r: 5.5; filter: drop-shadow(0 2px 5px rgba(0,0,0,.2)); }
+  @keyframes growBar { from { transform: scaleY(0); opacity: .2; } to { transform: scaleY(1); opacity: .85; } }
+  @keyframes popIn { from { opacity: 0; transform: scale(0); } to { opacity: 1; transform: scale(1); } }
+
+  .formula { background: linear-gradient(135deg, rgba(0,113,227,.05), rgba(48,209,88,.04));
+    border: 1px solid rgba(0,113,227,.10); border-radius: 14px; padding: 13px 16px; font-size: 13px; margin-top: 16px; }
+
+  .table-wrap { overflow-x: auto; border-radius: var(--radius); }
+  .card.flat { padding: 0; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--hairline); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { color: var(--muted); font-weight: 600; font-size: 11.5px; background: rgba(0,0,0,.025); }
+  tbody tr { transition: background .3s var(--ease); }
+  tbody tr:hover { background: rgba(0,113,227,.035); }
+  tbody tr.today td { background: linear-gradient(90deg, rgba(48,209,88,.11), rgba(48,209,88,.015)); }
+  tbody tr.today td:first-child { box-shadow: inset 3px 0 0 var(--green-bright); }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .b-good { background: rgba(48,209,88,.14); color: var(--green); }
+  .b-warn { background: rgba(240,140,0,.14); color: var(--orange); }
+  .b-bad { background: rgba(215,0,21,.10); color: var(--red); }
+  .b-info { background: rgba(0,113,227,.10); color: var(--blue); }
+  .b-new { background: var(--green-bright); color: #fff; animation: pulse 2.4s infinite; }
+  .row-in { animation: rowIn .55s var(--ease) both; }
+  @keyframes rowIn { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+
+  /* architecture */
+  .flow { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+  .stage { flex: 1 1 148px; min-width: 148px; background: rgba(0,0,0,.025); border: 1px solid var(--hairline);
+    border-radius: 15px; padding: 14px; transition: transform .5s var(--ease), background .5s var(--ease); }
+  .stage:hover { transform: translateY(-4px); background: rgba(0,113,227,.05); }
+  .stage .st { font-size: 10px; color: var(--blue); font-weight: 700; letter-spacing: .1em; }
+  .stage b { display: block; margin: 5px 0 4px; font-size: 13px; }
+  .stage span { font-size: 11.5px; color: var(--muted); }
+  .arrow { align-self: center; color: var(--faint); font-size: 17px; }
+
+  .mods { grid-template-columns: repeat(auto-fit, minmax(244px, 1fr)); }
+  .mod .ico { font-size: 20px; margin-bottom: 8px; }
+  .mod b { display: block; font-size: 13px; margin-bottom: 4px; }
+  .mod p { font-size: 12px; color: var(--muted); margin: 0; }
+  code { background: rgba(0,0,0,.05); padding: 1px 6px; border-radius: 5px; font-size: 11.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+  .notes { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(292px, 1fr)); }
+  .note { border-left: 3px solid var(--green); padding: 2px 0 2px 14px; }
+  .note.warn { border-left-color: var(--orange); }
+  .note.risk { border-left-color: var(--red); }
+  .note b { font-size: 13px; }
+  .note p { font-size: 12px; color: var(--muted); margin: 3px 0 0; }
+
+  /* ---- add record sheet ---- */
+  .primary-btn {
+    font-family: var(--font); font-size: 12.5px; font-weight: 600; color: #fff;
+    background: var(--blue); border: 1px solid var(--blue); border-radius: 999px;
+    padding: 8px 16px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,113,227,.24);
+    transition: transform .35s var(--ease), box-shadow .35s var(--ease);
+  }
+  .primary-btn:hover { transform: translateY(-2px); box-shadow: 0 7px 20px rgba(0,113,227,.32); }
+  .primary-btn:active { transform: scale(.96); }
+  .hero-actions { margin-top: 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .hero-actions .hint { font-size: 12px; color: var(--faint); }
+
+  .sheet-backdrop {
+    position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px;
+    background: rgba(0,0,0,.28); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    opacity: 0; visibility: hidden; transition: opacity .4s var(--ease), visibility .4s;
+  }
+  .sheet-backdrop.open { opacity: 1; visibility: visible; }
+  .sheet {
+    width: min(640px, 100%); max-height: min(88vh, 820px); overflow-y: auto;
+    background: rgba(255,255,255,.96); border: 1px solid var(--hairline);
+    border-radius: 26px; box-shadow: 0 24px 70px rgba(0,0,0,.2), 0 4px 16px rgba(0,0,0,.08);
+    padding: 24px; transform: translateY(26px) scale(.97); backdrop-filter: blur(24px);
+    transition: transform .55s var(--ease);
+  }
+  .sheet-backdrop.open .sheet { transform: none; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .sheet-head h3 { font-size: 19px; margin: 0; letter-spacing: -.025em; }
+  .sheet-head p { font-size: 12px; color: var(--muted); margin: 3px 0 0; }
+  .sheet-close { border: 0; background: rgba(0,0,0,.05); width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 14px; color: var(--muted); transition: background .3s var(--ease), transform .3s var(--ease); }
+  .sheet-close:hover { background: rgba(0,0,0,.1); transform: rotate(90deg); }
+  .sheet-tabs { display: flex; gap: 4px; margin: 20px 0 16px; background: rgba(0,0,0,.05); padding: 3px; border-radius: 11px; }
+  .sheet-tabs button { flex: 1; border: 0; background: none; font-family: var(--font); font-size: 12.5px; color: var(--muted); padding: 7px; border-radius: 8px; cursor: pointer; transition: background .35s var(--ease), color .35s var(--ease); }
+  .sheet-tabs button.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 5px rgba(0,0,0,.1); }
+  .tabpane { margin-bottom: 14px; }
+  .dropzone {
+    border: 1.5px dashed rgba(0,113,227,.35); border-radius: 18px; padding: 26px 18px;
+    text-align: center; background: rgba(0,113,227,.035); cursor: pointer;
+    transition: background .35s var(--ease), border-color .35s var(--ease), transform .35s var(--ease);
+  }
+  .dropzone:hover, .dropzone.drag { background: rgba(0,113,227,.09); border-color: var(--blue); transform: scale(1.01); }
+  .dz-icon { font-size: 26px; margin-bottom: 6px; }
+  .dropzone b { display: block; font-size: 13px; }
+  .dropzone span { font-size: 11.5px; color: var(--muted); }
+  .parse-status { font-size: 12px; margin-top: 10px; min-height: 18px; }
+  .parse-status.ok { color: var(--green); }
+  .parse-status.err { color: var(--red); }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 6px; }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .field input {
+    width: 100%; font-family: var(--font); font-size: 13px; color: var(--ink);
+    background: rgba(255,255,255,.9); border: 1px solid var(--hairline); border-radius: 10px;
+    padding: 8px 10px; outline: none; transition: border-color .3s var(--ease), box-shadow .3s var(--ease);
+  }
+  .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(0,113,227,.12); }
+  .sheet-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--hairline); flex-wrap: wrap; }
+  .sheet-msg { font-size: 12px; color: var(--muted); }
+  .foot-btns { display: flex; gap: 8px; margin-left: auto; }
+  .manage { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--hairline); }
+  .manage h4 { font-size: 13px; margin: 0 0 8px; }
+  .custom-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; padding: 7px 10px; border-radius: 9px; background: rgba(0,0,0,.03); margin-bottom: 6px; }
+  .custom-item span { color: var(--muted); }
+  .del-btn { border: 0; background: none; color: var(--red); cursor: pointer; font-size: 12px; padding: 2px 6px; border-radius: 6px; transition: background .3s var(--ease); }
+  .del-btn:hover { background: rgba(215,0,21,.08); }
+  .text-btn { border: 0; background: none; color: var(--blue); font-size: 12px; cursor: pointer; padding: 4px 0; }
+  .empty-hint { font-size: 12px; color: var(--faint); }
+  .toast {
+    position: fixed; left: 50%; bottom: 30px; transform: translate(-50%, 20px); z-index: 90;
+    background: rgba(29,29,31,.92); color: #fff; font-size: 12.5px; padding: 10px 18px; border-radius: 999px;
+    opacity: 0; visibility: hidden; transition: opacity .4s var(--ease), transform .5s var(--ease), visibility .4s;
+    box-shadow: 0 8px 24px rgba(0,0,0,.24); backdrop-filter: blur(10px);
+  }
+  .toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+  @media (max-width: 640px) { .sheet { padding: 18px; border-radius: 20px; } .foot-btns { width: 100%; } .foot-btns button { flex: 1; } }
+
+  footer { color: var(--faint); font-size: 11.5px; margin-top: 52px; padding-top: 18px; border-top: 1px solid var(--hairline); }
+  @media (max-width: 640px) { .wrap { padding: 0 16px 56px; } .hero { padding: 40px 0 26px; } .legend { margin-left: 0; } }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+
+<div class="sheet-backdrop" id="sheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-head">
+      <div><h3 id="sheetTitle">新增紀錄</h3><p>上傳 Analytics 日誌自動解析，或手動輸入電池數值</p></div>
+      <button class="sheet-close" id="sheetClose" type="button" aria-label="關閉">✕</button>
+    </div>
+    <div class="sheet-tabs" id="sheetTabs">
+      <button data-tab="upload" class="on" type="button">上傳 .ips 檔案</button>
+      <button data-tab="manual" type="button">手動輸入</button>
+    </div>
+    <div class="sheet-body">
+      <div id="tab-upload" class="tabpane">
+        <div class="dropzone" id="dropzone" role="button" tabindex="0">
+          <div class="dz-icon">📄</div>
+          <b>拖放檔案到此處，或點擊選擇</b>
+          <span>支援 .ips / .ca.synced / .json / .txt</span>
+          <input type="file" id="fileInput" accept=".ips,.synced,.json,.txt,.ca.synced" hidden />
+        </div>
+        <div class="parse-status" id="parseStatus"></div>
+      </div>
+      <div id="tab-manual" class="tabpane" hidden>
+        <p style="font-size:12px;color:var(--muted);margin:0">直接填寫下方欄位即可新增一筆快照。</p>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label>日期（YYYY-MM-DD）</label><input id="fDate" type="date" /></div>
+        <div class="field"><label>循環次數 Cycles</label><input id="fCycles" type="number" min="0" placeholder="例如 293" /></div>
+        <div class="field"><label>目前容量 (mAh)</label><input id="fMah" type="number" min="0" placeholder="例如 3772" /></div>
+        <div class="field"><label>充電溫度 (°C，可空白)</label><input id="fTemp" type="number" step="0.1" placeholder="空白顯示 –" /></div>
+        <div class="field"><label>高電量小時 (h)</label><input id="fHours" type="number" min="0" placeholder="0" /></div>
+        <div class="field"><label>最低電量 Min SoC (%)</label><input id="fSoc" type="number" min="0" max="100" placeholder="25" /></div>
+        <div class="field"><label>設計容量 (mAh)</label><input id="fDesign" type="number" value="4252" /></div>
+      </div>
+    </div>
+    <div class="sheet-foot">
+      <div class="sheet-msg" id="sheetMsg">健康度會自動以「目前容量 ÷ 設計容量」計算。</div>
+      <div class="foot-btns">
+        <button class="ghost-btn" id="btnCancel" type="button">取消</button>
+        <button class="primary-btn" id="btnSave" type="button">加入紀錄</button>
+      </div>
+    </div>
+    <div class="manage">
+      <h4>已新增的自訂紀錄</h4>
+      <div id="customList"></div>
+      <button class="text-btn" id="btnReset" type="button">重設回預設 15 筆</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<div class="wrap">
+
+  <header class="hero">
+    <div class="hero-glow"></div>
+    <div class="brand-row">
+      <div class="logo">🍃</div>
+      <div>
+        <p class="eyebrow">BATTERY INSIGHTS</p>
+        <h1>電池健康 <span class="thin">Dashboard</span></h1>
+        <p class="sub">History 畫面還原 · iOS 遙測對應 · 今日快照已更新</p>
+      </div>
+    </div>
+    <div class="hero-pills">
+      <span class="pill live"><span class="live-dot"></span>今日查詢 <b>2026-12-01</b></span>
+      <span class="pill">資料筆數 <b id="tagCount">15</b></span>
+      <span class="pill">設計容量 <b>4,252 mAh</b></span>
+      <span class="pill">iOS <b>27.2.1</b></span>
+      <span class="pill">健康度 <b id="tagHealth">88.71%</b></span>
+      <span class="pill">自訂紀錄 <b id="tagCustom">0</b></span>
+    </div>
+    <div class="hero-actions">
+      <button class="primary-btn" id="btnAdd" type="button">＋ 新增紀錄</button>
+      <span class="hint">上傳新的 .ips 日誌或手動輸入，自動加入歷史與圖表（儲存於本機瀏覽器）</span>
+    </div>
+  </header>
+
+  <nav class="tabbar" id="tabbar">
+    <a href="#overview">總覽</a><a href="#trends">健康度與容量</a><a href="#behavior">充電行為</a>
+    <a href="#history">歷史紀錄</a><a href="#architecture">整體架構</a><a href="#modules">功能模組</a>
+    <a href="#sources">資料來源</a><a href="#notes">注意事項</a>
+  </nav>
+
+  <section id="overview" class="reveal">
+    <h2><span class="num">01</span>總覽</h2>
+    <p class="lead">數值由 15 筆快照計算，最新一筆為今日從 Core Analytics 日誌查詢的結果。</p>
+    <div class="toolbar">
+      <label>時間範圍</label>
+      <div class="segmented" id="rangeSeg"><div class="thumb"></div>
+        <button data-v="all" class="on">全部</button><button data-v="6m">6 個月</button><button data-v="3m">3 個月</button>
+      </div>
+      <button class="ghost-btn" id="btnRaw" type="button">還原原始日期</button>
+      <span class="legend">
+        <span><span class="dot" style="background:var(--green)"></span>健康</span>
+        <span><span class="dot" style="background:var(--orange)"></span>注意</span>
+        <span><span class="dot" style="background:var(--red)"></span>偏低</span>
+      </span>
+    </div>
+    <div class="grid kpis" id="kpis"></div>
+  </section>
+
+  <section id="trends" class="reveal">
+    <h2><span class="num">02</span>健康度與容量趨勢</h2>
+    <p class="lead">健康度 = 目前容量 ÷ 設計容量（4,252 mAh）。今日查詢讓曲線再下降約 0.1 個百分點。</p>
+    <div class="grid two">
+      <div class="card">
+        <div class="chart-head"><h3>Health Calculated（%）</h3>
+          <div class="legend"><span><i style="background:var(--green)"></i>健康度</span><span><i style="background:var(--red);opacity:.55"></i>80% 警戒線</span></div></div>
+        <svg class="chart" id="healthChart" viewBox="0 0 560 260" role="img" aria-label="健康度趨勢圖"></svg>
+      </div>
+      <div class="card">
+        <div class="chart-head"><h3>Current Capacity（mAh）</h3>
+          <div class="legend"><span><i style="background:var(--blue)"></i>容量</span></div></div>
+        <svg class="chart" id="capChart" viewBox="0 0 560 260" role="img" aria-label="容量趨勢圖"></svg>
+      </div>
+    </div>
+    <div class="formula" id="formulaBox"></div>
+  </section>
+
+  <section id="behavior" class="reveal">
+    <h2><span class="num">03</span>充電行為分析</h2>
+    <p class="lead">Min SoC 為每日最低電量；Hours SoC 為高電量（約 ≥80%）累積小時數。今日查詢 Min SoC 為 25%。</p>
+    <div class="grid two">
+      <div class="card">
+        <div class="chart-head"><h3>Min SoC（%）</h3><div class="legend"><span><i style="background:var(--blue)"></i>最低電量</span></div></div>
+        <svg class="chart" id="socChart" viewBox="0 0 560 240" role="img" aria-label="最低電量趨勢圖"></svg>
+      </div>
+      <div class="card">
+        <div class="chart-head"><h3>Hours at High SoC（h）</h3><div class="legend"><span><i style="background:var(--orange)"></i>高電量小時</span></div></div>
+        <svg class="chart" id="hoursChart" viewBox="0 0 560 240" role="img" aria-label="高電量小時數"></svg>
+      </div>
+    </div>
+  </section>
+
+  <section id="history" class="reveal">
+    <h2><span class="num">04</span>歷史紀錄</h2>
+    <p class="lead">最上方綠色標記的「今日查詢」取自 2026-12-01 的 Analytics 日誌，其餘為截圖還原值。</p>
+    <div class="card flat"><div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>Cycles</th><th>Current (mAh)</th><th>Health Calculated</th>
+          <th>Temp Charge</th><th>Hours SoC</th><th>Min SoC</th><th>狀態</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div></div>
+  </section>
+
+  <section id="architecture" class="reveal">
+    <h2><span class="num">05</span>整體架構</h2>
+    <p class="lead">從裝置遙測到畫面呈現分為五層，資料單向流動：擷取 → 正規化 → 儲存 → 計算 → 呈現。</p>
+    <div class="card"><div class="flow">
+      <div class="stage"><div class="st">LAYER 1</div><b>資料來源</b><span>Core Analytics / Gas Gauge</span></div><div class="arrow">→</div>
+      <div class="stage"><div class="st">LAYER 2</div><b>擷取與解析</b><span>過濾 Battery* 事件</span></div><div class="arrow">→</div>
+      <div class="stage"><div class="st">LAYER 3</div><b>正規化與儲存</b><span>欄位映射、去重、寫入</span></div><div class="arrow">→</div>
+      <div class="stage"><div class="st">LAYER 4</div><b>計算引擎</b><span>健康度、衰退率、異常</span></div><div class="arrow">→</div>
+      <div class="stage"><div class="st">LAYER 5</div><b>呈現層</b><span>KPI、圖表、表格、警示</span></div>
+    </div></div>
+  </section>
+
+  <section id="modules" class="reveal">
+    <h2><span class="num">06</span>主要功能模組</h2>
+    <p class="lead">依職責切分，讓擷取邏輯與畫面邏輯可獨立替換。</p>
+    <div class="grid mods">
+      <div class="card mod"><div class="ico">📥</div><b>Ingestor／資料擷取</b><p>讀取 <code>BatteryConfigValueHistogramFinal_V2</code>，支援今日增量查詢與批次匯入。</p></div>
+      <div class="card mod"><div class="ico">🧹</div><b>Normalizer／正規化</b><p><code>last_value_*</code> 轉為穩定欄位、溫度與時間單位統一、過濾重複 <code>BatteryPackID</code>。</p></div>
+      <div class="card mod"><div class="ico">🗄️</div><b>Store／持久化</b><p>以日期為主鍵保存快照；保留原始 payload 以便重新計算。</p></div>
+      <div class="card mod"><div class="ico">🧮</div><b>Metrics／計算引擎</b><p>健康度、時間加權衰退率、異常偵測與區間彙總。</p></div>
+      <div class="card mod"><div class="ico">📊</div><b>Visualization／圖表</b><p>KPI 卡片與時間序列圖共用格式化邏輯，確保數字一致。</p></div>
+      <div class="card mod"><div class="ico">🔔</div><b>Alerting／警示</b><p>低於 80%、衰退過快或高 SoC 過久時提示； Threshold 集中管理。</p></div>
+    </div>
+  </section>
+
+  <section id="sources" class="reveal">
+    <h2><span class="num">07</span>資料來源與呈現邏輯</h2>
+    <p class="lead">截圖欄位可在 iOS Analytics 日誌中找到對應 — 今日查詢即以此邏輯新增。</p>
+    <div class="card flat"><div class="table-wrap">
+      <table>
+        <thead><tr><th>畫面欄位</th><th>來源欄位（.ips）</th><th>轉換邏輯</th><th>可信度</th></tr></thead>
+        <tbody>
+          <tr><td>Date</td><td><code>timestamp</code></td><td>轉為當地日期（UTC+8）；今日為 2026-12-01</td><td><span class="badge b-good">高</span></td></tr>
+          <tr><td>Cycles</td><td><code>last_value_CycleCount</code></td><td>直接取整數；今日 293 次</td><td><span class="badge b-good">高</span></td></tr>
+          <tr><td>Current (mAh)</td><td><code>last_value_AppleRawMaxCapacity</code></td><td>今日 3,772 mAh</td><td><span class="badge b-good">高</span></td></tr>
+          <tr><td>Health Calculated</td><td><code>Current ÷ 4,252 × 100%</code></td><td>今日 3,772÷4,252 = 88.71%</td><td><span class="badge b-good">高</span></td></tr>
+          <tr><td>Temp Charge</td><td><code>last_value_AverageTemperature</code></td><td>今日 30°C；舊快照無資料顯示「–」</td><td><span class="badge b-warn">中</span></td></tr>
+          <tr><td>Hours SoC</td><td><code>KioskModeLastHighSocHours</code></td><td>今日 0 小時</td><td><span class="badge b-good">高</span></td></tr>
+          <tr><td>Min SoC</td><td><code>last_value_DailyMinSoc</code></td><td>今日 25%</td><td><span class="badge b-good">高</span></td></tr>
+          <tr><td>（輔助）</td><td><code>QmaxCell0</code>, <code>WeightedRa</code></td><td>解釋容量回升與內阻變化</td><td><span class="badge b-info">參考</span></td></tr>
+        </tbody>
+      </table>
+    </div></div>
+    <div class="grid two" style="margin-top:16px">
+      <div class="card"><h3>呈現邏輯</h3>
+        <p style="font-size:12.5px;color:var(--muted);margin:0">① 以日期排序（新→舊）；② 健康度與容量共用設計容量基準；③ 無溫度顯示「–」而非 0；④ 圖表以 80% 為警戒線；⑤ KPI 與表格共用同一計算結果。</p></div>
+      <div class="card"><h3>資料可靠性觀察</h3>
+        <p style="font-size:12.5px;color:var(--muted);margin:0">14 筆舊資料中有 2 次容量上升（Qmax 重校）；2026-01 至 2026-09 缺 8 個月快照。今日查詢補上最新間隔，讓趨勢判斷更完整。</p></div>
+    </div>
+  </section>
+
+  <section id="notes" class="reveal">
+    <h2><span class="num">08</span>實作重點與注意事項</h2>
+    <p class="lead">若要把 HISTORY 畫面延伸成正式產品，需先處理以下關鍵點。</p>
+    <div class="notes">
+      <div class="note risk"><b>隱私與合規</b><p>.ips 含 deviceId、電信業者等敏感欄位；展示前須移除個人資料。</p></div>
+      <div class="note risk"><b>系統 API 限制</b><p>第三方 iOS App 無法直接讀取 CycleCount／RawMaxCapacity；上架前須確認合法性。</p></div>
+      <div class="note warn"><b>設計容量來源</b><p>4,252 mAh 由健康度反推，正式實作應改為按機型對照表取得。</p></div>
+      <div class="note warn"><b>容量非單調</b><p>Qmax 重校會讓 mAh 短暫上升；衰退率應用線性回歸或移動平均。</p></div>
+      <div class="note warn"><b>取樣不均</b><p>快照間隔從 1 天到 8 個月；平均衰退需以時間加權。</p></div>
+      <div class="note"><b>單位與四捨五入</b><p>溫度 0.1°C、時間可能為秒；統一在 Normalizer 轉換與格式化。</p></div>
+      <div class="note"><b>去重與版本</b><p><code>BatteryPackID=255</code> 與 <code>0</code> 有內容相同的兩筆；應去重。</p></div>
+      <div class="note"><b>離線-first</b><p>本頁無外部套件與網路請求；即時更新需加入背景擷取與快取策略。</p></div>
+    </div>
+  </section>
+
+  <footer>資料來源：HISTORY 截圖（14 筆）與 Analytics-2026-12-01-080003.ips.ca.synced（今日查詢 1 筆，iOS 27.2.1）。本頁為資料還原與設計分析用途。</footer>
+</div>
+
+<script>
+const DESIGN_CAPACITY = 4252;
+const RAW = [
+  {date:'2025-12-04',cycles:12,mAh:4021,health:94.57,temp:null,hours:0,minSoc:35},
+  {date:'2026-01-01',cycles:32,mAh:3994,health:93.93,temp:null,hours:0,minSoc:50},
+  {date:'2026-01-02',cycles:57,mAh:3987,health:93.77,temp:null,hours:0,minSoc:54},
+  {date:'2026-01-03',cycles:77,mAh:3983,health:93.67,temp:null,hours:0,minSoc:50},
+  {date:'2026-01-04',cycles:101,mAh:3981,health:93.63,temp:null,hours:5,minSoc:23},
+  {date:'2026-01-05',cycles:124,mAh:4002,health:94.12,temp:null,hours:0,minSoc:35},
+  {date:'2026-01-06',cycles:147,mAh:3959,health:93.11,temp:null,hours:0,minSoc:29},
+  {date:'2026-01-07',cycles:169,mAh:3964,health:93.23,temp:null,hours:2,minSoc:45},
+  {date:'2026-01-08',cycles:192,mAh:3946,health:92.80,temp:null,hours:0,minSoc:43},
+  {date:'2026-01-09',cycles:217,mAh:3935,health:92.54,temp:null,hours:0,minSoc:27},
+  {date:'2026-09-24',cycles:239,mAh:3901,health:91.75,temp:null,hours:6,minSoc:25},
+  {date:'2026-10-01',cycles:245,mAh:3872,health:91.06,temp:null,hours:3,minSoc:41},
+  {date:'2026-10-14',cycles:255,mAh:3793,health:89.21,temp:null,hours:6,minSoc:24},
+  {date:'2026-11-01',cycles:269,mAh:3776,health:88.81,temp:null,hours:3,minSoc:31},
+  {date:'2026-12-01',cycles:293,mAh:3772,health:88.71,temp:30,hours:0,minSoc:25,today:true}
+];
+RAW.forEach(r => { const p=r.date.split('-'); r.dateRaw = p[2]+'-'+p[1]+'-'+p[0]; });
+
+/* ---------- self-service records (persisted in this browser) ---------- */
+const STORE_KEY = 'batteryDashboardCustom_v1';
+function loadCustom() {
+  try { const v = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); return Array.isArray(v) ? v : []; }
+  catch (e) { return []; }
+}
+let custom = loadCustom();
+function saveCustom() { try { localStorage.setItem(STORE_KEY, JSON.stringify(custom)); } catch (e) {} }
+
+let currentRange = 'all', rawMode = false;
+
+function allRows() {
+  return RAW.concat(custom).sort((a,b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+function filteredRows() {
+  const all = allRows();
+  if (currentRange === 'all') return all;
+  const months = currentRange === '6m' ? 6 : 3;
+  const last = new Date(all[all.length-1].date);
+  const cutoff = new Date(last.getFullYear(), last.getMonth() - months + 1, last.getDate());
+  return all.filter(r => new Date(r.date) >= cutoff);
+}
+function status(h) { return h >= 92 ? 'good' : h >= 90 ? 'warn' : 'bad'; }
+
+/* ---------- count-up animation ---------- */
+function animateNumbers(root) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.querySelectorAll('.num-anim').forEach((el, idx) => {
+    const target = parseFloat(el.dataset.val), dec = +el.dataset.dec;
+    const group = el.dataset.group;
+    const dur = 1150, delay = idx * 80, t0 = performance.now() + delay;
+    function tick(now) {
+      const t = Math.min(1, Math.max(0, (now - t0) / dur));
+      const e = 1 - Math.pow(1 - t, 4);
+      const v = target * e;
+      el.textContent = group === 'int' ? Math.round(v).toLocaleString('en-US')
+        : group === 'sign' ? (v >= 0 ? '−' : '+') + Math.abs(v).toFixed(dec)
+        : v.toFixed(dec);
+      if (t < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  });
+}
+
+function renderKpis(rows) {
+  const first = rows[0], last = rows[rows.length-1];
+  const lost = first.mAh - last.mAh;
+  const days = (new Date(last.date) - new Date(first.date)) / 86400000;
+  const perMonth = days > 0 ? -(lost / days * 30.44) : 0;
+  const avgSoc = rows.reduce((a,r)=>a+r.minSoc,0)/rows.length;
+  const totalHours = rows.reduce((a,r)=>a+r.hours,0);
+  const card = (label, val, dec, unit, group, delta, down, color) =>
+    `<div class="card kpi"><div class="label"><span class="dot" style="background:${color}"></span>${label}</div>
+     <div class="value"><span class="num-anim" data-val="${val}" data-dec="${dec}" data-group="${group}">${group==='int'?Math.round(val).toLocaleString('en-US'):Number(val).toFixed(dec)}</span><small>${unit||''}</small></div>
+     <div class="delta ${down?'down':''}">${delta||'&nbsp;'}</div></div>`;
+  const box = document.getElementById('kpis');
+  box.innerHTML = [
+    card('健康度', last.health, 2, '%', 'dec', `較區間起始 ${(last.health-first.health).toFixed(2)} pp`, last.health<first.health,
+      status(last.health)==='good'?'var(--green)':status(last.health)==='warn'?'var(--orange)':'var(--red)'),
+    card('目前容量', last.mAh, 0, ' mAh', 'int', `${lost>=0?'−':'+'}${Math.abs(lost)} mAh`, lost>0, 'var(--blue)'),
+    card('循環次數', last.cycles, 0, '', 'int', `+${last.cycles-first.cycles} 次`, false, 'var(--blue)'),
+    card('容量衰退速度', Math.abs(perMonth), 1, ' mAh/月', 'dec', '以時間加權估算', true, 'var(--orange)'),
+    card('平均最低電量', avgSoc, 1, '%', 'dec', 'Min SoC 平均值', false, 'var(--green)'),
+    card('高電量小時', totalHours, 0, ' h', 'int', '區間累積', false, 'var(--orange)')
+  ].join('');
+  animateNumbers(box);
+  document.getElementById('tagCount').textContent = rows.length;
+  document.getElementById('tagHealth').textContent = last.health.toFixed(2)+'%';
+  document.getElementById('formulaBox').innerHTML =
+    `<b>計算公式：</b> Health Calculated = Current (mAh) ÷ 設計容量 × 100%。今日驗證：3,772 ÷ 4,252 = <b>${(3772/DESIGN_CAPACITY*100).toFixed(2)}%</b>；最早快照：4,021 ÷ 4,252 = <b>${(4021/DESIGN_CAPACITY*100).toFixed(2)}%</b>。`;
+}
+
+function renderTable(rows) {
+  document.getElementById('tbody').innerHTML = rows.slice().reverse().map((r,i) => {
+    const s = status(r.health);
+    const label = s==='good'?'良好':s==='warn'?'注意':'偏低';
+    return `<tr class="row-in ${r.today?'today':''}" style="animation-delay:${i*35}ms">
+      <td>${rawMode&&r.dateRaw?r.dateRaw:r.date} ${r.today?'<span class="badge b-new" style="margin-left:6px">今日查詢</span>':r.custom?'<span class="badge b-info" style="margin-left:6px">上傳</span>':''}</td>
+      <td>${r.cycles}</td><td>${r.mAh}</td><td>${r.health.toFixed(2)}%</td>
+      <td>${r.temp===null?'–':r.temp+'°C'}</td><td>${r.hours}</td><td>${r.minSoc}%</td>
+      <td><span class="badge b-${s}">${label}</span></td></tr>`;
+  }).join('');
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+function el(name, attrs, text) {
+  const n = document.createElementNS(NS, name);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function animateChart(svg) {
+  svg.querySelectorAll('polyline').forEach((pl,i) => {
+    const len = pl.getTotalLength();
+    pl.style.strokeDasharray = len; pl.style.strokeDashoffset = len;
+    pl.getBoundingClientRect();
+    pl.style.transition = `stroke-dashoffset 1.5s var(--ease-out) ${i*.12}s`;
+    requestAnimationFrame(() => { pl.style.strokeDashoffset = 0; });
+  });
+  svg.querySelectorAll('.pt').forEach((c,i) => {
+    c.style.transformOrigin = c.getAttribute('cx')+'px '+c.getAttribute('cy')+'px';
+    c.style.animation = `popIn .5s var(--ease) ${.45+i*.04}s both`;
+  });
+  svg.querySelectorAll('.bar').forEach((b,i) => {
+    b.style.transformOrigin = b.getAttribute('x')+'px '+b.getAttribute('data-base')+'px';
+    b.style.animation = `growBar .7s var(--ease) ${i*.055}s both`;
+  });
+}
+function lineChart(svgId, rows, accessor, opts) {
+  const svg = document.getElementById(svgId); svg.innerHTML = '';
+  const W = 560, H = +svg.getAttribute('viewBox').split(' ')[3];
+  const pad = {l:44,r:14,t:14,b:34}, iw=W-pad.l-pad.r, ih=H-pad.t-pad.b;
+  const vals = rows.map(accessor);
+  let min = Math.min.apply(null,vals), max = Math.max.apply(null,vals);
+  if (opts.floor!==undefined) min = Math.min(min,opts.floor);
+  const span = (max-min)||1;
+  min = Math.floor((min-span*.12)*10)/10; max = Math.ceil((max+span*.12)*10)/10;
+  const x = i => pad.l + (rows.length===1?iw/2:i*iw/(rows.length-1));
+  const y = v => pad.t+ih-(v-min)/(max-min)*ih;
+  for (let i=0;i<=4;i++) {
+    const v=min+(max-min)*i/4, yy=y(v);
+    svg.appendChild(el('line',{x1:pad.l,y1:yy,x2:W-pad.r,y2:yy,class:'gridline'}));
+    svg.appendChild(el('text',{x:pad.l-6,y:yy+3,class:'tick','text-anchor':'end'},v.toFixed(opts.dec||0)));
+  }
+  const step = Math.max(1,Math.ceil(rows.length/5));
+  rows.forEach((r,i)=>{ if(i%step===0||i===rows.length-1)
+    svg.appendChild(el('text',{x:x(i),y:H-10,class:'tick','text-anchor':'middle'},r.date.slice(5).replace('-','/')));
+  });
+  if (opts.threshold!==undefined && opts.threshold>=min && opts.threshold<=max) {
+    const ty=y(opts.threshold);
+    svg.appendChild(el('line',{x1:pad.l,y1:ty,x2:W-pad.r,y2:ty,stroke:'var(--red)','stroke-width':1,'stroke-dasharray':'5 4',opacity:.5}));
+  }
+  const pts = rows.map((r,i)=>[x(i),y(accessor(r))]);
+  svg.appendChild(el('polyline',{points:pts.map(p=>p.join(',')).join(' '),fill:'none',stroke:opts.color,'stroke-width':2.6,'stroke-linejoin':'round','stroke-linecap':'round'}));
+  pts.forEach((p,i)=>{
+    const c=el('circle',{cx:p[0],cy:p[1],r:rows[i].today?5:3.5,fill:rows[i].today?'var(--green-bright)':opts.color,class:'pt','stroke-width':rows[i].today?2:1.6});
+    c.appendChild(el('title',{},rows[i].date+(rows[i].today?'（今日查詢）':'')+'：'+accessor(rows[i]).toFixed(opts.dec||0)+(opts.unit||'')));
+    svg.appendChild(c);
+  });
+  animateChart(svg);
+}
+function barChart(svgId, rows, accessor, opts) {
+  const svg=document.getElementById(svgId); svg.innerHTML='';
+  const W=560,H=+svg.getAttribute('viewBox').split(' ')[3];
+  const pad={l:30,r:14,t:14,b:34}, iw=W-pad.l-pad.r, ih=H-pad.t-pad.b;
+  const vals=rows.map(accessor), max=Math.max(1,Math.max.apply(null,vals));
+  for (let i=0;i<=4;i++) {
+    const v=max*i/4, yy=pad.t+ih-v/max*ih;
+    svg.appendChild(el('line',{x1:pad.l,y1:yy,x2:W-pad.r,y2:yy,class:'gridline'}));
+    svg.appendChild(el('text',{x:pad.l-6,y:yy+3,class:'tick','text-anchor':'end'},v.toFixed(0)));
+  }
+  const bw=Math.max(3,iw/rows.length*.56), step=Math.max(1,Math.ceil(rows.length/5));
+  rows.forEach((r,i)=>{
+    const v=accessor(r), xx=pad.l+(i+.5)*iw/rows.length, yy=pad.t+ih-v/max*ih;
+    const rect=el('rect',{x:xx-bw/2,y:yy,width:bw,height:pad.t+ih-yy,fill:r.today?'var(--green-bright)':opts.color,rx:3,class:'bar','data-base':pad.t+ih});
+    rect.appendChild(el('title',{},r.date+(r.today?'（今日查詢）':'')+'：'+v+(opts.unit||'')));
+    svg.appendChild(rect);
+    if(i%step===0||i===rows.length-1)
+      svg.appendChild(el('text',{x:xx,y:H-10,class:'tick','text-anchor':'middle'},r.date.slice(5).replace('-','/')));
+  });
+  animateChart(svg);
+}
+
+function renderAll() {
+  const rows = filteredRows();
+  renderKpis(rows); renderTable(rows);
+  lineChart('healthChart',rows,r=>r.health,{color:'var(--green)',threshold:80,floor:78,dec:1,unit:'%'});
+  lineChart('capChart',rows,r=>r.mAh,{color:'var(--blue)',dec:0,unit:' mAh'});
+  lineChart('socChart',rows,r=>r.minSoc,{color:'var(--blue)',floor:0,dec:0,unit:'%'});
+  barChart('hoursChart',rows,r=>r.hours,{color:'var(--orange)',unit:' h'});
+}
+
+/* segmented control */
+document.querySelectorAll('#rangeSeg button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#rangeSeg button').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    const i = Array.from(btn.parentNode.children).indexOf(btn) - 1;
+    document.querySelector('#rangeSeg .thumb').style.transform = `translateX(${i*100}%)`;
+    currentRange = btn.dataset.v; renderAll();
+  });
+});
+document.getElementById('btnRaw').addEventListener('click', e => {
+  rawMode = !rawMode; e.target.classList.toggle('on', rawMode);
+  e.target.textContent = rawMode ? '顯示 ISO 日期' : '還原原始日期';
+  renderTable(filteredRows());
+});
+
+/* scroll reveal */
+const io = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+}, {threshold:.1, rootMargin:'0px 0px -40px 0px'});
+document.querySelectorAll('.reveal').forEach((n,i) => { n.style.setProperty('--d', (i%3)*90+'ms'); io.observe(n); });
+/* 後備：若 IntersectionObserver 未觸發（例如 iframe／列印），仍顯示所有章節 */
+setTimeout(() => document.querySelectorAll('.reveal').forEach(n => n.classList.add('in')), 1600);
+
+/* active nav + progress */
+const sections = Array.from(document.querySelectorAll('section[id]'));
+const navLinks = Array.from(document.querySelectorAll('#tabbar a'));
+const navIo = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) {
+    navLinks.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#'+e.target.id));
+  }});
+}, {rootMargin:'-25% 0px -65% 0px'});
+sections.forEach(s => navIo.observe(s));
+window.addEventListener('scroll', () => {
+  const h = document.documentElement;
+  const p = h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight);
+  document.getElementById('progress').style.transform = `scaleX(${p})`;
+}, {passive:true});
+
+/* ---------- add-record sheet ---------- */
+const sheet = document.getElementById('sheet');
+function openSheet() { sheet.hidden = false; requestAnimationFrame(() => sheet.classList.add('open')); renderCustomList(); }
+function closeSheet() { sheet.classList.remove('open'); setTimeout(() => { if (!sheet.classList.contains('open')) sheet.hidden = true; }, 450); }
+document.getElementById('btnAdd').addEventListener('click', openSheet);
+document.getElementById('sheetClose').addEventListener('click', closeSheet);
+document.getElementById('btnCancel').addEventListener('click', closeSheet);
+sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet.classList.contains('open')) closeSheet(); });
+
+document.querySelectorAll('#sheetTabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#sheetTabs button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    document.getElementById('tab-upload').hidden = b.dataset.tab !== 'upload';
+    document.getElementById('tab-manual').hidden = b.dataset.tab !== 'manual';
+  });
+});
+
+const dropzone = document.getElementById('dropzone'), fileInput = document.getElementById('fileInput');
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } });
+['dragenter','dragover'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('drag'); }));
+['dragleave','drop'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('drag'); }));
+dropzone.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+fileInput.addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f); fileInput.value = ''; });
+
+function setStatus(msg, kind) {
+  const s = document.getElementById('parseStatus');
+  s.textContent = msg; s.className = 'parse-status' + (kind ? ' '+kind : '');
+}
+function readFile(file) {
+  setStatus('正在讀取 ' + file.name + ' …');
+  const reader = new FileReader();
+  reader.onload = () => {
+    const parsed = parseIps(String(reader.result));
+    if (!parsed) { setStatus('找不到 BatteryConfigValueHistogramFinal_V2 事件，請改用手動輸入。', 'err'); return; }
+    fillForm(parsed);
+    document.getElementById('sheetMsg').textContent = '已從檔案解析，請確認數值後加入紀錄。';
+    setStatus('解析成功：' + parsed.date + ' · ' + parsed.cycles + ' 次 · ' + parsed.mAh + ' mAh', 'ok');
+  };
+  reader.onerror = () => setStatus('檔案讀取失敗。', 'err');
+  reader.readAsText(file);
+}
+function parseIps(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  let ts = null, rec = null;
+  for (const line of lines) {
+    let o; try { o = JSON.parse(line); } catch (e) { continue; }
+    if (!ts && o.timestamp) ts = o.timestamp;
+    if (o.name === 'BatteryConfigValueHistogramFinal_V2' && o.message) {
+      if (o.message.BatteryPackID === 255 && rec) continue; // 跳過與 PackID 0 重複的事件的
+      rec = o.message;
+    }
+  }
+  if (!rec) return null;
+  const mAh = rec.last_value_AppleRawMaxCapacity;
+  if (!mAh) return null;
+  const avgTemp = rec.last_value_AverageTemperature;
+  return {
+    date: ts ? ts.slice(0,10) : new Date().toISOString().slice(0,10),
+    cycles: rec.last_value_CycleCount || 0,
+    mAh: mAh,
+    temp: (avgTemp !== null && avgTemp !== undefined && avgTemp !== 0) ? avgTemp : null,
+    hours: rec.last_value_KioskModeLastHighSocHours || 0,
+    minSoc: rec.last_value_DailyMinSoc != null ? rec.last_value_DailyMinSoc : null
+  };
+}
+function fillForm(r) {
+  document.getElementById('fDate').value = r.date || '';
+  document.getElementById('fCycles').value = r.cycles != null ? r.cycles : '';
+  document.getElementById('fMah').value = r.mAh != null ? r.mAh : '';
+  document.getElementById('fTemp').value = r.temp != null ? r.temp : '';
+  document.getElementById('fHours').value = r.hours != null ? r.hours : '';
+  document.getElementById('fSoc').value = r.minSoc != null ? r.minSoc : '';
+}
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(showToast._t); showToast._t = setTimeout(() => t.classList.remove('show'), 2800);
+}
+function renderCustomList() {
+  const box = document.getElementById('customList');
+  document.getElementById('tagCustom').textContent = custom.length;
+  if (!custom.length) { box.innerHTML = '<div class="empty-hint">尚無自訂紀錄。</div>'; return; }
+  box.innerHTML = custom.slice().reverse().map(r =>
+    `<div class="custom-item"><span>${r.date} · ${r.cycles} 次 · ${r.mAh} mAh · ${r.health}%</span>
+     <button class="del-btn" type="button" data-date="${r.date}">刪除</button></div>`).join('');
+  box.querySelectorAll('.del-btn').forEach(b => b.addEventListener('click', () => {
+    custom = custom.filter(x => x.date !== b.dataset.date);
+    saveCustom(); renderCustomList(); renderAll(); showToast('已刪除 ' + b.dataset.date + ' 的紀錄');
+  }));
+}
+document.getElementById('btnSave').addEventListener('click', () => {
+  const date = document.getElementById('fDate').value.trim();
+  const cycles = parseInt(document.getElementById('fCycles').value, 10);
+  const mAh = parseInt(document.getElementById('fMah').value, 10);
+  const design = parseFloat(document.getElementById('fDesign').value) || DESIGN_CAPACITY;
+  const msg = document.getElementById('sheetMsg');
+  msg.style.color = 'var(--muted)';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(cycles) || !Number.isFinite(mAh)) {
+    msg.style.color = 'var(--red)'; msg.textContent = '請填寫有效的日期、循環次數與容量。'; return;
+  }
+  if (mAh <= 0 || design <= 0) { msg.style.color = 'var(--red)'; msg.textContent = '容量與設計容量必須大於 0。'; return; }
+  const tempVal = document.getElementById('fTemp').value.trim();
+  const socVal = document.getElementById('fSoc').value.trim();
+  const rec = {
+    date, cycles, mAh, health: +(mAh / design * 100).toFixed(2),
+    temp: tempVal === '' ? null : parseFloat(tempVal),
+    hours: parseInt(document.getElementById('fHours').value, 10) || 0,
+    minSoc: socVal === '' ? null : parseFloat(socVal),
+    custom: true
+  };
+  const dup = custom.findIndex(x => x.date === date);
+  if (dup >= 0) {
+    if (!confirm(date + ' 已有自訂紀錄，是否覆蓋？')) return;
+    custom[dup] = rec;
+  } else custom.push(rec);
+  saveCustom(); closeSheet(); renderAll(); renderCustomList(); showToast('已加入 ' + date + ' 的紀錄');
+});
+document.getElementById('btnReset').addEventListener('click', () => {
+  if (!custom.length) { showToast('目前沒有自訂紀錄'); return; }
+  if (!confirm('確定要刪除所有自訂紀錄嗎？此動作無法復原。')) return;
+  custom = []; saveCustom(); renderCustomList(); renderAll(); showToast('已重設為預設紀錄');
+});
+
+renderAll();
+renderCustomList();
+</script>
+</body>
+</html>
