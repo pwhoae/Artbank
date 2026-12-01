@@ -1,15 +1,15 @@
 ---
 title: "tsubaki.3如何制作漫画？-更衣人偶同人漫画示例"
-source: "https://www.bilibili.com/video/BV1r8aW6QERi/?spm_id_from=333.1245.0.0&vd_source=c5356ec482436267ffff4778b99f4003"
+source: "https://www.bilibili.com/video/BV1r8aW6QERi/?"
 author:
   - "[[萱野雪kayanoyuki]]"
 published: 2026-09-29
-created: 2026-11-17
+created: 2026-11-30
 description: "tsubaki.3如何制作漫画？-更衣人偶同人漫画示例使用平台：pixAI使用模型：tsubaki.3网站：https://pixai.art/zh/"
 tags:
   - "clippings"
 ---
-<iframe width="560" height="315" src="https://player.bilibili.com/player.html?bvid=BV1r8aW6QERi&amp;page=1&amp;high_quality=1&amp;danmaku=0" title="Bilibili video player" frameborder="0" allowfullscreen=""></iframe>
+<iframe width="560" height="315" src="https://player.bilibili.com/player.html?bvid=BV1r8aW6QERi&#38;page=1&#38;high_quality=1&#38;danmaku=0" title="Bilibili video player" frameborder="0" allowfullscreen=""></iframe>
 
 tsubaki.3如何制作漫画？-更衣人偶同人漫画示例  
   
