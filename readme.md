@@ -1,4 +1,5 @@
- 【大家不要紧张，我只想教大家把PPT做得有趣点。】 https://www.bilibili.com/video/BV18S4y1m75y/?share_source=copy_web&vd_source=d7f849d08eeb1405afe10c2ea0062d8e 
+miora.ai
+【大家不要紧张，我只想教大家把PPT做得有趣点。】 https://www.bilibili.com/video/BV18S4y1m75y/?share_source=copy_web&vd_source=d7f849d08eeb1405afe10c2ea0062d8e 
  
  找客戶+MVP 了解業務
 用model flash 構思 max 全力
