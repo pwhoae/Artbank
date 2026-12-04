@@ -12,7 +12,7 @@
 <a id="玩法"></a>
 ### 玩法靈感
 ### 流程:認證玩法->確立美術>均衡性能+細節
-需要策劃案 vs. Demo 策劃案決定上限<br><a href="https://github.com/pwhoae/Artbank/blob/main/godot/%E9%81%8A%E6%88%B2%E7%AD%96%E5%88%92.md">遊戲策划_玩法靈感</a>
+需要策劃案 vs. Demo 策劃案決定上限<br><a href="https://github.com/pwhoae/Artbank/blob/main/godot/%E9%81%8A%E6%88%B2%E7%AD%96%E5%88%92_%E7%8E%A9%E6%B3%95%E9%9D%88%E6%84%9F.md">遊戲策划_玩法靈感</a>
 <hr>
 
 # [不適合程式背景獨立開發者的遊戲方向]
