@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>三步增加你的遊戲按鈕反饋 — 互動式 Game Juice 演示</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入像素風格字體與清晰無襯線字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Inter:wght@400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-dark: #0f111a;
+      --panel-bg: #171a26;
+      --border-subtle: #282d42;
+      --pixel-border-default: #2d3250;
+      --pixel-border-hover: #fbbf24;
+      --pixel-face-default: #f8fafc;
+      --pixel-face-hover: #fffbeb;
+      --pixel-text-default: #1e293b;
+      --pixel-text-hover: #d97706;
+      --pixel-shadow-color: #090b12;
+      --accent-cyan: #38bdf8;
+      --accent-amber: #fbbf24;
+      --accent-emerald: #34d399;
+      --accent-rose: #fb7185;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-dark);
+      color: #e2e8f0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* 背景復古點陣網格 */
+    .retro-grid {
+      background-size: 32px 32px;
+      background-image: 
+        linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    }
+
+    /* 像素字體類別 */
+    .font-pixel {
+      font-family: 'Silkscreen', 'DotGothic16', monospace;
+      letter-spacing: 0.06em;
+    }
+
+    /* =========================================================
+       按鈕容器與入場/退場層級動畫 (Step 3: Staggered Choreography)
+       ========================================================= */
+    .btn-slot {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      max-width: 290px;
+      height: 62px;
+      transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease;
+    }
+
+    /* 隱藏狀態（退場或入場前） */
+    .btn-slot.is-hidden {
+      opacity: 0;
+      transform: translateY(36px) scale(0.85);
+      pointer-events: none;
+    }
+
+    /* 無入場動畫時的瞬間切換 */
+    .btn-slot.no-stagger-anim {
+      transition: none !important;
+    }
+
+    /* =========================================================
+       0. 原始按鈕 (Raw Default Button)
+       ========================================================= */
+    .game-btn {
+      position: relative;
+      width: 100%;
+      height: 52px;
+      cursor: pointer;
+      outline: none;
+      border: 2px solid #94a3b8;
+      background: #e2e8f0;
+      color: #0f172a;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      /* 預設的形變與位移變數 */
+      --tx: 0px;
+      --ty: 0px;
+      --sx: 1;
+      --sy: 1;
+      --rot: 0deg;
+      --shadow-offset: 0px;
+      transform: translate(var(--tx), var(--ty)) scale(var(--sx), var(--sy)) rotate(var(--rot));
+    }
+
+    /* 原始狀態下的簡易 hover */
+    .game-btn:not(.has-skin):hover {
+      background: #cbd5e1;
+    }
+    .game-btn:not(.has-skin):active {
+      background: #94a3b8;
+    }
+
+    /* =========================================================
+       第一步：像素字體與三層像素皮膚 (Step 1: Pixel Font & 3-Layer Skin)
+       三層結構：
+       1. 陰影 (Drop Shadow - 底部硬邊立體陰影)
+       2. 外邊框 (Outer Border - 像素階梯感外框)
+       3. 背板 (Backplate - 內部高光與主體背板)
+       ========================================================= */
+    .game-btn.has-font {
+      font-family: 'Silkscreen', 'DotGothic16', monospace;
+      font-size: 18px;
+      letter-spacing: 0.08em;
+    }
+
+    .game-btn.has-skin {
+      border: none;
+      border-radius: 0px;
+      background: transparent;
+      padding: 0;
+      --shadow-offset: 7px;
+    }
+
+    /* 像素三層結構包裹器 */
+    .pixel-layers {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 非皮膚模式下隱藏像素專屬層，直接顯示純文字 */
+    .game-btn:not(.has-skin) .pixel-shadow-layer,
+    .game-btn:not(.has-skin) .pixel-border-layer,
+    .game-btn:not(.has-skin) .pixel-backplate-layer {
+      display: none;
+    }
+
+    /* 層級 1：硬邊陰影 (Drop Shadow) */
+    .pixel-shadow-layer {
+      position: absolute;
+      inset: 0;
+      background-color: var(--pixel-shadow-color);
+      transform: translateY(7px);
+      /* 像素切角效果 */
+      clip-path: polygon(
+        4px 0%, calc(100% - 4px) 0%,
+        calc(100% - 4px) 4px, 100% 4px,
+        100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px),
+        calc(100% - 4px) 100%, 4px 100%,
+        4px calc(100% - 4px), 0% calc(100% - 4px),
+        0% 4px, 4px 4px
+      );
+      z-index: 1;
+    }
+
+    /* 層級 2：外邊框 (Outer Border) */
+    .pixel-border-layer {
+      position: absolute;
+      inset: 0;
+      background-color: var(--pixel-border-default);
+      transform: translateY(var(--press-y, 0px));
+      clip-path: polygon(
+        4px 0%, calc(100% - 4px) 0%,
+        calc(100% - 4px) 4px, 100% 4px,
+        100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px),
+        calc(100% - 4px) 100%, 4px 100%,
+        4px calc(100% - 4px), 0% calc(100% - 4px),
+        0% 4px, 4px 4px
+      );
+      transition: background-color 0.16s ease, transform 0.08s cubic-bezier(0.2, 0.8, 0.2, 1);
+      z-index: 2;
+    }
+
+    /* 層級 3：背板 (Backplate / Main Face + 內高光) */
+    .pixel-backplate-layer {
+      position: absolute;
+      inset: 4px;
+      background-color: var(--pixel-face-default);
+      transform: translateY(var(--press-y, 0px));
+      /* 頂部像素高光與底部微暗邊 */
+      box-shadow: 
+        inset 0 3px 0 rgba(255, 255, 255, 0.9),
+        inset 0 -3px 0 rgba(148, 163, 184, 0.35);
+      transition: background-color 0.16s ease, transform 0.08s cubic-bezier(0.2, 0.8, 0.2, 1);
+      z-index: 3;
+    }
+
+    /* 按鈕文字與圖標內容層 */
+    .btn-content {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: inherit;
+      transform: translateY(var(--press-y, 0px));
+      transition: color 0.16s ease, transform 0.08s cubic-bezier(0.2, 0.8, 0.2, 1);
+      pointer-events: none;
+    }
+
+    .game-btn.has-skin .btn-content {
+      color: var(--pixel-text-default);
+    }
+
+    /* =========================================================
+       第二步：懸停變色、Q彈形變、隨機傾斜、按壓下沉、向外光圈
+       ========================================================= */
+    
+    /* 懸停時外邊框與文字變色 */
+    .game-btn.has-skin.is-hovered .pixel-border-layer {
+      background-color: var(--pixel-border-hover);
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.45);
+    }
+    .game-btn.has-skin.is-hovered .pixel-backplate-layer {
+      background-color: var(--pixel-face-hover);
+    }
+    .game-btn.has-skin.is-hovered .btn-content {
+      color: var(--pixel-text-hover);
+    }
+
+    /* 物理彈簧過渡 (用於 Q彈 Y壓縮/X膨脹 與 隨機傾斜) */
+    .game-btn.has-physics {
+      transition: transform 0.36s cubic-bezier(0.34, 1.75, 0.64, 1);
+    }
+
+    /* 按下狀態：外邊框和背板產生下沉 (嵌入陰影)，並微幅縮小產生立體感 */
+    .game-btn.is-pressed {
+      --press-y: 6px;
+    }
+
+    /* 非像素皮膚但開啟按壓反饋時的降級表現 */
+    .game-btn:not(.has-skin).is-pressed {
+      transform: translateY(4px) scale(0.95);
+    }
+
+    /* =========================================================
+       點擊向外拓展的光圈 (Expanding Shockwave Ring)
+       ========================================================= */
+    .click-ripple-ring {
+      position: absolute;
+      inset: 0;
+      border: 3px solid var(--pixel-border-hover);
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.95;
+      animation: rippleExpand 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .click-ripple-ring.pixel-shape {
+      clip-path: polygon(
+        4px 0%, calc(100% - 4px) 0%,
+        calc(100% - 4px) 4px, 100% 4px,
+        100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px),
+        calc(100% - 4px) 100%, 4px 100%,
+        4px calc(100% - 4px), 0% calc(100% - 4px),
+        0% 4px, 4px 4px
+      );
+      border: none;
+      background: transparent;
+      box-shadow: inset 0 0 0 4px #fbbf24, 0 0 16px rgba(251, 191, 36, 0.6);
+    }
+
+    @keyframes rippleExpand {
+      0% {
+        transform: scale(0.98, 0.96);
+        opacity: 0.95;
+      }
+      100% {
+        transform: scale(1.26, 1.48);
+        opacity: 0;
+      }
+    }
+
+    /* =========================================================
+       控制台自定義開關與步驟卡片樣式
+       ========================================================= */
+    .step-pill {
+      transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .step-pill.active {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      color: #0f111a;
+      border-color: #fbbf24;
+      box-shadow: 0 4px 16px rgba(245, 158, 11, 0.35);
+    }
+
+    /* 音頻波形動畫條 */
+    .audio-bar {
+      width: 4px;
+      border-radius: 2px;
+      background-color: #38bdf8;
+      transition: height 0.08s ease, background-color 0.15s ease;
+    }
+
+    /* 像素角落裝飾 */
+    .pixel-card {
+      background-color: var(--panel-bg);
+      border: 2px solid var(--border-subtle);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    /* 游標閃爍動畫 */
+    @keyframes blinkCursor {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    .cursor-blink {
+      animation: blinkCursor 0.9s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col retro-grid">
+
+  <!-- 頂部導覽與標題列 -->
+  <header class="w-full border-b border-slate-800/90 bg-slate-950/80 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-amber-400 font-pixel text-lg shadow-inner">
+          UI
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-white tracking-wide flex items-center gap-2">
+            <span>三步增加你的遊戲按鈕反饋</span>
+            <span class="hidden sm:inline-block text-xs font-pixel px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">GAME JUICE LAB</span>
+          </h1>
+          <p class="text-xs text-slate-400">從乾癟的原始按鈕，逐步進化為充滿「果汁感」的獨立遊戲主選單</p>
+        </div>
+      </div>
+
+      <!-- 右側音效靜音開關與狀態指示 -->
+      <div class="flex items-center gap-2.5">
+        <div id="pitch-hud" class="hidden md:flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+          <div class="flex items-end gap-0.5 h-3.5" id="visualizer-bars">
+            <span class="audio-bar h-1.5"></span>
+            <span class="audio-bar h-3"></span>
+            <span class="audio-bar h-2"></span>
+            <span class="audio-bar h-3.5"></span>
+          </div>
+          <span class="text-slate-400">最近音效音高:</span>
+          <span id="pitch-value" class="font-mono font-bold text-sky-400">--</span>
+        </div>
+
+        <button id="mute-toggle-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition cursor-pointer">
+          <span id="mute-icon">🔊</span>
+          <span id="mute-label">音效開啟</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主體雙欄佈局 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- 左側：互動遊戲主選單預覽舞台 (7 欄) -->
+    <section class="lg:col-span-7 flex flex-col gap-4">
+      
+      <!-- 階段快速切換導覽條 (0 -> Step 1 -> Step 2 -> Step 3) -->
+      <div class="pixel-card rounded-xl p-3">
+        <div class="flex items-center justify-between mb-2 px-1">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">快速切換進化階段 (Presets)</span>
+          <span id="current-stage-badge" class="text-xs font-medium text-amber-400">目前：完全體 (全部開啟)</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button type="button" data-preset="0" class="step-pill cursor-pointer px-3 py-2.5 rounded-lg border border-slate-700 bg-slate-900/90 hover:border-slate-500 text-left">
+            <div class="text-[11px] opacity-75 font-mono">STAGE 0</div>
+            <div class="text-xs sm:text-sm font-bold truncate">原始按鈕</div>
+          </button>
+          <button type="button" data-preset="1" class="step-pill cursor-pointer px-3 py-2.5 rounded-lg border border-slate-700 bg-slate-900/90 hover:border-slate-500 text-left">
+            <div class="text-[11px] opacity-75 font-mono">STEP 01</div>
+            <div class="text-xs sm:text-sm font-bold truncate">字體與三層皮膚</div>
+          </button>
+          <button type="button" data-preset="2" class="step-pill cursor-pointer px-3 py-2.5 rounded-lg border border-slate-700 bg-slate-900/90 hover:border-slate-500 text-left">
+            <div class="text-[11px] opacity-75 font-mono">STEP 02</div>
+            <div class="text-xs sm:text-sm font-bold truncate">Q彈物理與光圈</div>
+          </button>
+          <button type="button" data-preset="3" class="step-pill active cursor-pointer px-3 py-2.5 rounded-lg border border-slate-700 bg-slate-900/90 hover:border-slate-500 text-left">
+            <div class="text-[11px] opacity-75 font-mono">STEP 03</div>
+            <div class="text-xs sm:text-sm font-bold truncate">隨機音高與入場</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 遊戲畫面舞台 (Game Viewport) -->
+      <div class="relative rounded-2xl overflow-hidden border-2 border-slate-800 bg-gradient-to-b from-[#131726] via-[#191f34] to-[#0f1320] shadow-2xl min-h-[470px] sm:min-h-[520px] flex flex-col justify-between p-5 sm:p-8">
+        
+        <!-- 裝飾性背景星點與掃描線 -->
+        <div class="absolute inset-0 pointer-events-none opacity-25" style="background-image: radial-gradient(#64748b 1px, transparent 1px); background-size: 24px 24px;"></div>
+        <div class="absolute -top-24 left-1/2 -translate-x-1/2 w-96 h-48 bg-amber-500/10 blur-3xl pointer-events-none rounded-full"></div>
+
+        <!-- 舞台頂部狀態列 -->
+        <div class="relative z-10 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-xs font-mono text-slate-400 bg-slate-950/70 px-3 py-1.5 rounded-md border border-slate-800/80">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>SCENE: MAIN_MENU</span>
+          </div>
+
+          <!-- 場景入場/退場重播按鈕 (演示 Step 3 逐個出現層級感) -->
+          <div class="flex items-center gap-2">
+            <button id="replay-entrance-btn" type="button" class="cursor-pointer px-3 py-1.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-300 text-xs font-medium flex items-center gap-1.5 transition active:scale-95">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span>重播入場/退場層級</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 遊戲標題與按鈕選單區 -->
+        <div class="relative z-10 my-auto py-6 flex flex-col items-center">
+          <!-- 遊戲標題 Logo -->
+          <div class="text-center mb-8">
+            <div class="inline-block text-[11px] font-pixel tracking-widest text-amber-400/90 uppercase mb-1.5 px-2.5 py-0.5 rounded bg-amber-400/10 border border-amber-400/20">
+              ★ PIXEL QUEST DEMO ★
+            </div>
+            <h2 id="game-logo-title" class="text-2xl sm:text-4xl font-bold text-white tracking-wider font-pixel drop-shadow-[0_4px_0_rgba(0,0,0,0.8)]">
+              勇者冒險譚<span class="text-amber-400 cursor-blink">_</span>
+            </h2>
+            <p class="text-xs text-slate-400 mt-2">請將滑鼠移入、移出或點擊下方按鈕體驗反饋</p>
+          </div>
+
+          <!-- 四個主選單按鈕容器 -->
+          <div id="menu-buttons-container" class="w-full flex flex-col items-center gap-3.5">
+            <!-- 按鈕 1 -->
+            <div class="btn-slot" data-index="0">
+              <button type="button" class="game-btn has-font has-skin has-physics" data-label="開始遊戲">
+                <div class="pixel-layers">
+                  <div class="pixel-shadow-layer"></div>
+                  <div class="pixel-border-layer"></div>
+                  <div class="pixel-backplate-layer"></div>
+                  <span class="btn-content">
+                    <span class="btn-arrow text-xs opacity-80">▶</span>
+                    <span>開始遊戲</span>
+                  </span>
+                </div>
+              </button>
+            </div>
+
+            <!-- 按鈕 2 -->
+            <div class="btn-slot" data-index="1">
+              <button type="button" class="game-btn has-font has-skin has-physics" data-label="讀取進度">
+                <div class="pixel-layers">
+                  <div class="pixel-shadow-layer"></div>
+                  <div class="pixel-border-layer"></div>
+                  <div class="pixel-backplate-layer"></div>
+                  <span class="btn-content">
+                    <span class="btn-arrow text-xs opacity-80">◆</span>
+                    <span>讀取進度</span>
+                  </span>
+                </div>
+              </button>
+            </div>
+
+            <!-- 按鈕 3 -->
+            <div class="btn-slot" data-index="2">
+              <button type="button" class="game-btn has-font has-skin has-physics" data-label="遊戲設定">
+                <div class="pixel-layers">
+                  <div class="pixel-shadow-layer"></div>
+                  <div class="pixel-border-layer"></div>
+                  <div class="pixel-backplate-layer"></div>
+                  <span class="btn-content">
+                    <span class="btn-arrow text-xs opacity-80">⚙</span>
+                    <span>遊戲設定</span>
+                  </span>
+                </div>
+              </button>
+            </div>
+
+            <!-- 按鈕 4 -->
+            <div class="btn-slot" data-index="3">
+              <button type="button" class="game-btn has-font has-skin has-physics" data-label="離開遊戲">
+                <div class="pixel-layers">
+                  <div class="pixel-shadow-layer"></div>
+                  <div class="pixel-border-layer"></div>
+                  <div class="pixel-backplate-layer"></div>
+                  <span class="btn-content">
+                    <span class="btn-arrow text-xs opacity-80">✕</span>
+                    <span>離開遊戲</span>
+                  </span>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 舞台底部即時互動日誌 (Action Feedback Toast) -->
+        <div class="relative z-10 flex items-center justify-between gap-2 pt-3 border-t border-slate-800/70 text-xs text-slate-400">
+          <div class="flex items-center gap-2 truncate">
+            <span class="text-amber-400 font-mono">[LOG]</span>
+            <span id="action-log" class="truncate text-slate-300">準備就緒！試著懸停或點擊按鈕...</span>
+          </div>
+          <span class="font-mono text-[11px] text-slate-500 shrink-0">VER 1.0</span>
+        </div>
+      </div>
+
+      <!-- 皮膚色彩主題微調器 -->
+      <div class="pixel-card rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold text-slate-300">像素皮膚配色：</span>
+          <span class="text-xs text-slate-500">(測試第一步的三層邊框/背板/陰影變色)</span>
+        </div>
+        <div class="flex items-center gap-2" id="theme-selector">
+          <button type="button" data-theme="classic" class="theme-btn cursor-pointer px-2.5 py-1 rounded text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-400">經典白金</button>
+          <button type="button" data-theme="emerald" class="theme-btn cursor-pointer px-2.5 py-1 rounded text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500">森林勇者</button>
+          <button type="button" data-theme="cyber" class="theme-btn cursor-pointer px-2.5 py-1 rounded text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500">霓虹電玩</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側：三步細節拆解與獨立開關面板 (5 欄) -->
+    <aside class="lg:col-span-5 flex flex-col gap-4">
+
+      <!-- 第一步卡片 -->
+      <div class="pixel-card rounded-xl p-4 border-l-4 border-l-sky-400">
+        <div class="flex items-center justify-between mb-2.5">
+          <div>
+            <span class="text-[11px] font-mono font-bold text-sky-400 uppercase tracking-wider">STEP 01 · 視覺重塑</span>
+            <h3 class="text-sm sm:text-base font-bold text-white">替換遊戲字體與三層像素皮膚</h3>
+          </div>
+          <button type="button" data-toggle-step="1" class="step-batch-btn cursor-pointer text-xs px-2.5 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition">
+            全開/關
+          </button>
+        </div>
+        <p class="text-xs text-slate-400 leading-relaxed mb-3">
+          擺脫系統預設字體的廉價感，換上復古像素字體，並繪製包含<strong class="text-slate-200">「外邊框 + 背板 + 底部陰影」</strong>的三層像素結構。
+        </p>
+
+        <div class="space-y-2">
+          <!-- 開關 1.1 -->
+          <label class="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 hover:border-slate-700 cursor-pointer">
+            <div>
+              <div class="text-xs font-semibold text-slate-200">1. 像素遊戲字體 (Pixel Typography)</div>
+              <div class="text-[11px] text-slate-400">替換原始系統字體為復古點陣字體</div>
+            </div>
+            <input type="checkbox" id="chk-font" checked class="juice-checkbox w-4 h-4 accent-sky-400 cursor-pointer" />
+          </label>
+
+          <!-- 開關 1.2 -->
+          <label class="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 hover:border-slate-700 cursor-pointer">
+            <div>
+              <div class="text-xs font-semibold text-slate-200">2. 三層像素皮膚 (外邊框 / 背板 / 陰影)</div>
+              <div class="text-[11px] text-slate-400">懸停時外邊框與文字同步產生高亮變色</div>
+            </div>
+            <input type="checkbox" id="chk-skin" checked class="juice-checkbox w-4 h-4 accent-sky-400 cursor-pointer" />
+          </label>
+        </div>
+      </div>
+
+      <!-- 第二步卡片 -->
+      <div class="pixel-card rounded-xl p-4 border-l-4 border-l-amber-400">
+        <div class="flex items-center justify-between mb-2.5">
+          <div>
+            <span class="text-[11px] font-mono font-bold text-amber-400 uppercase tracking-wider">STEP 02 · 物理與動態反饋</span>
+            <h3 class="text-sm sm:text-base font-bold text-white">Q彈形變、隨機傾斜、下沉與擴散光圈</h3>
+          </div>
+          <button type="button" data-toggle-step="2" class="step-batch-btn cursor-pointer text-xs px-2.5 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition">
+            全開/關
+          </button>
+        </div>
+        <p class="text-xs text-slate-400 leading-relaxed mb-3">
+          觸碰時加入 <strong class="text-slate-200">Y軸壓縮與X軸膨脹</strong> 製造果凍感，配合隨機微幅傾斜；點擊時外邊框與背板<strong class="text-slate-200">下沉回彈</strong>並釋放擴散光圈。
+        </p>
+
+        <div class="space-y-2">
+          <!-- 開關 2.1 -->
+          <label class="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 hover:border-slate-700 cursor-pointer">
+            <div>
+              <div class="text-xs font-semibold text-slate-200">3. Q彈形變 (Y方向壓縮 + X方向膨脹)</div>
+              <div class="text-[11px] text-slate-400">滑鼠進入/離開時觸發彈簧擠壓回彈</div>
+            </div>
+            <input type="checkbox" id="chk-squash" checked class="juice-checkbox w-4 h-4 accent-amber-400 cursor-pointer" />
+          </label>
+
+          <!-- 開關 2.2 -->
+          <label class="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 hover:border-slate-700 cursor-pointer">
+            <div>
+              <div class="text-xs font-semibold text-slate-200">4. 進入時隨機傾斜 (Random Tilt)</div>
+              <div class="text-[11px] text-slate-400">每次滑鼠移入產生 -3.5° ~ +3.5° 活潑傾角</div>
+            </div>
+            <input type="checkbox" id="chk-tilt" checked class="juice-checkbox w-4 h-4 accent-amber-400 cursor-pointer" />
+          </label>
+
+          <!-- 開關 2.3 -->
+          <label class="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 hover:border-slate-700 cursor-pointer">
+            <div>
+              <div class="text-xs font-semibold text-slate-200">5. 按壓下沉與縮放回彈 (Press Sink & Scale)</div>
+              <div class="text-[11px] text-slate-400">外邊框與背板下沉嵌入陰影，鬆開立體回彈</div>
+            </div>
+            <input type="checkbox" id="chk-press" checked class="juice-checkbox w-4 h-4 accent-amber-400 cursor-pointer" />
+          </label>
+
+          <!-- 開關 2.4 -->
+          <label class="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 hover:border-slate-700 cursor-pointer">
+            <div>
+              <div class="text-xs font-semibold text-slate-200">6. 點擊向外拓展光圈 (Expanding Halo Ring)</div>
+              <div class="text-[11px] text-slate-400">點擊瞬間向外擴散能量波紋強化確認感</div>
+            </div>
+            <input type="checkbox" id="chk-ripple" checked class="juice-checkbox w-4 h-4 accent-amber-400 cursor-pointer" />
+          </label>
+        </div>
+      </div>
+
+      <!-- 第三步卡片 -->
+      <div class="pixel-card rounded-xl p-4 border-l-4 border-l-emerald-400">
+        <div class="flex items-center justify-between mb-2.5">
+          <div>
+            <span class="text-[11px] font-mono font-bold text-emerald-400 uppercase tracking-wider">STEP 03 · 聽覺與場景編排</span>
+            <h3 class="text-sm sm:text-base font-bold text-white">隨機音高音效與逐個入場層級感</h3>
+          </div>
+          <button type="button" data-toggle-step="3" class="step-batch-btn cursor-pointer text-xs px-2.5 py-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition">
+            全開/關
+          </button>
+        </div>
+        <p class="text-xs text-slate-400 leading-relaxed mb-3">
+          為進入、離開與點擊配製 8-bit 合成音效，每次動態微調 <strong class="text-slate-200">Pitch 音高</strong> 避免聽覺疲勞；切換場景時讓按鈕<strong class="text-slate-200">先後逐個出現</strong>。
+        </p>
+
+        <div class="space-y-2">
+          <!-- 開關 3.1 -->
+          <label class="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 hover:border-slate-700 cursor-pointer">
+            <div>
+              <div class="text-xs font-semibold text-slate-200">7. 隨機音高互動音效 (Random Pitch SFX)</div>
+              <div class="text-[11px] text-slate-400">進入/離開/點擊觸發合成音效並隨機偏移音高</div>
+            </div>
+            <input type="checkbox" id="chk-sfx" checked class="juice-checkbox w-4 h-4 accent-emerald-400 cursor-pointer" />
+          </label>
+
+          <!-- 開關 3.2 -->
+          <label class="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 hover:border-slate-700 cursor-pointer">
+            <div>
+              <div class="text-xs font-semibold text-slate-200">8. 場景進出逐個層級動畫 (Staggered Entrance)</div>
+              <div class="text-[11px] text-slate-400">多個按鈕依序錯開時間進場/退場（點擊上方重播測試）</div>
+            </div>
+            <input type="checkbox" id="chk-stagger" checked class="juice-checkbox w-4 h-4 accent-emerald-400 cursor-pointer" />
+          </label>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. Web Audio API 8-Bit 復古音效合成器 (支援即時隨機 Pitch 音高偏移)
+     * ============================================================================
+     */
+    class RetroSoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.isMuted = false;
+      }
+
+      // 懶加載並喚醒 AudioContext（符合瀏覽器自動播放策略）
+      ensureContext() {
+        if (!this.ctx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            this.ctx = new AudioContextClass();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      /**
+       * 播放指定類型的按鈕音效，並套用隨機音高偏移
+       * @param {'enter' | 'leave' | 'click' | 'whoosh'} type
+       * @param {number} customPitchMultiplier 可選固定倍率（例如入場逐個遞增音高）
+       * @returns {number} 實際使用的音高倍率
+       */
+      play(type, customPitchMultiplier = null) {
+        if (this.isMuted) return 1.0;
+        this.ensureContext();
+        if (!this.ctx) return 1.0;
+
+        // 隨機音高變化 (0.88x ~ 1.14x)，避免重複觸發時的聽覺乏味
+        const pitchMult = customPitchMultiplier !== null
+          ? customPitchMultiplier
+          : (0.88 + Math.random() * 0.26);
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        if (type === 'enter') {
+          // 滑鼠進入：清脆上揚的方波/三角波雙音
+          osc.type = 'triangle';
+          const baseFreq = 440 * pitchMult;
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.38, now + 0.065);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.14, now + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+          osc.start(now);
+          osc.stop(now + 0.09);
+        } else if (type === 'leave') {
+          // 滑鼠離開：輕柔短促的下沉音
+          osc.type = 'sine';
+          const baseFreq = 360 * pitchMult;
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.72, now + 0.055);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.09, now + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+          osc.start(now);
+          osc.stop(now + 0.07);
+        } else if (type === 'click') {
+          // 按鈕點擊：具有打擊感的 8-bit 確認音效（主音 + 泛音疊加）
+          osc.type = 'square';
+          const baseFreq = 523.25 * pitchMult; // C5 基準
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.setValueAtTime(baseFreq * 1.5, now + 0.045);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.12, now + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+          osc.start(now);
+          osc.stop(now + 0.17);
+        } else if (type === 'whoosh') {
+          // 場景逐個入場音效
+          osc.type = 'triangle';
+          const baseFreq = 300 * pitchMult;
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.07);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.08, now + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+          osc.start(now);
+          osc.stop(now + 0.09);
+        }
+
+        return pitchMult;
+      }
+    }
+
+    const soundEngine = new RetroSoundEngine();
+
+    /**
+     * ============================================================================
+     * 2. 狀態管理與 DOM 參照
+     * ============================================================================
+     */
+    const state = {
+      font: true,     // Step 1.1: 像素字體
+      skin: true,     // Step 1.2: 三層像素皮膚 (外邊框/背板/陰影)
+      squash: true,   // Step 2.1: Q彈形變 (Y壓縮 + X膨脹)
+      tilt: true,     // Step 2.2: 進入時隨機傾斜
+      press: true,    // Step 2.3: 按壓下沉與縮放回彈
+      ripple: true,   // Step 2.4: 點擊向外拓展光圈
+      sfx: true,      // Step 3.1: 隨機音高音效
+      stagger: true   // Step 3.2: 逐個入場層級動畫
+    };
+
+    const checkboxes = {
+      font: document.getElementById('chk-font'),
+      skin: document.getElementById('chk-skin'),
+      squash: document.getElementById('chk-squash'),
+      tilt: document.getElementById('chk-tilt'),
+      press: document.getElementById('chk-press'),
+      ripple: document.getElementById('chk-ripple'),
+      sfx: document.getElementById('chk-sfx'),
+      stagger: document.getElementById('chk-stagger')
+    };
+
+    const buttons = Array.from(document.querySelectorAll('.game-btn'));
+    const btnSlots = Array.from(document.querySelectorAll('.btn-slot'));
+    const presetBtns = Array.from(document.querySelectorAll('[data-preset]'));
+    const actionLog = document.getElementById('action-log');
+    const pitchValueEl = document.getElementById('pitch-value');
+    const visualizerBars = Array.from(document.querySelectorAll('#visualizer-bars .audio-bar'));
+    const stageBadge = document.getElementById('current-stage-badge');
+    const gameLogoTitle = document.getElementById('game-logo-title');
+
+    // 更新日誌與音高 HUD 視覺反饋
+    function logFeedback(message, pitchMult = null) {
+      actionLog.textContent = message;
+      if (pitchMult !== null && state.sfx && !soundEngine.isMuted) {
+        pitchValueEl.textContent = `${pitchMult.toFixed(2)}x`;
+        // 讓波形條跳動
+        visualizerBars.forEach((bar) => {
+          const randomH = Math.floor(4 + Math.random() * 11);
+          bar.style.height = `${randomH}px`;
+          bar.style.backgroundColor = pitchMult > 1.02 ? '#fbbf24' : '#38bdf8';
+        });
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 3. 同步狀態到按鈕外觀與預設按鈕高亮
+     * ============================================================================
+     */
+    function applyStateToUI() {
+      // 同步核取方塊
+      Object.keys(checkboxes).forEach((key) => {
+        checkboxes[key].checked = state[key];
+      });
+
+      // 同步遊戲 Logo 字體
+      if (state.font) {
+        gameLogoTitle.classList.add('font-pixel');
+      } else {
+        gameLogoTitle.classList.remove('font-pixel');
+      }
+
+      // 同步所有選單按鈕的 Class
+      buttons.forEach((btn) => {
+        btn.classList.toggle('has-font', state.font);
+        btn.classList.toggle('has-skin', state.skin);
+        btn.classList.toggle('has-physics', state.squash || state.tilt || state.press);
+
+        // 若關閉物理效果，重設形變變數
+        if (!state.squash && !state.tilt && !state.press) {
+          resetButtonTransform(btn);
+        }
+      });
+
+      updatePresetHighlight();
+    }
+
+    function updatePresetHighlight() {
+      const allOff = Object.values(state).every((v) => !v);
+      const step1Only = state.font && state.skin && !state.squash && !state.tilt && !state.press && !state.ripple && !state.sfx && !state.stagger;
+      const step2Only = state.font && state.skin && state.squash && state.tilt && state.press && state.ripple && !state.sfx && !state.stagger;
+      const allOn = Object.values(state).every((v) => v);
+
+      presetBtns.forEach((b) => b.classList.remove('active'));
+
+      if (allOff) {
+        presetBtns[0].classList.add('active');
+        stageBadge.textContent = '目前：Stage 0（原始按鈕）';
+      } else if (step1Only) {
+        presetBtns[1].classList.add('active');
+        stageBadge.textContent = '目前：第一步（像素字體與三層皮膚）';
+      } else if (step2Only) {
+        presetBtns[2].classList.add('active');
+        stageBadge.textContent = '目前：第二步（Q彈形變、下沉與光圈）';
+      } else if (allOn) {
+        presetBtns[3].classList.add('active');
+        stageBadge.textContent = '目前：第三步（完全體 Game Juice）';
+      } else {
+        stageBadge.textContent = '目前：自訂混合模式 (Custom)';
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 4. 按鈕物理形變控制 (Y方向壓縮 / X方向膨脹 / 隨機傾斜 / 按壓下沉)
+     * ============================================================================
+     */
+    function setButtonTransform(btn, { sx = 1, sy = 1, rot = 0, ty = 0 }) {
+      btn.style.setProperty('--sx', sx);
+      btn.style.setProperty('--sy', sy);
+      btn.style.setProperty('--rot', `${rot}deg`);
+      btn.style.setProperty('--ty', `${ty}px`);
+    }
+
+    function resetButtonTransform(btn) {
+      setButtonTransform(btn, { sx: 1, sy: 1, rot: 0, ty: 0 });
+      btn.classList.remove('is-hovered', 'is-pressed');
+    }
+
+    // 產生向外拓展的光圈 DOM 元素
+    function spawnRippleRing(btn) {
+      const slot = btn.parentElement;
+      const ring = document.createElement('div');
+      ring.className = 'click-ripple-ring' + (state.skin ? ' pixel-shape' : '');
+      slot.appendChild(ring);
+
+      ring.addEventListener('animationend', () => {
+        ring.remove();
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 5. 綁定每個按鈕的滑鼠與觸控互動事件
+     * ============================================================================
+     */
+    buttons.forEach((btn) => {
+      const label = btn.dataset.label;
+      let currentTilt = 0;
+      let squashTimeout = null;
+
+      // 滑鼠進入 (Pointer Enter)
+      btn.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'touch') return; // 觸控裝置交由 pointerdown 處理
+        btn.classList.add('is-hovered');
+
+        // 計算隨機傾斜角度 (-3.5deg ~ +3.5deg)
+        if (state.tilt) {
+          const sign = Math.random() > 0.5 ? 1 : -1;
+          currentTilt = sign * (1.8 + Math.random() * 1.8);
+        } else {
+          currentTilt = 0;
+        }
+
+        // Q彈形變：進入瞬間 Y方向壓縮 (0.87) + X方向膨脹 (1.09)，隨後回彈至微放大懸停態
+        clearTimeout(squashTimeout);
+        if (state.squash) {
+          setButtonTransform(btn, { sx: 1.09, sy: 0.87, rot: currentTilt, ty: 0 });
+          squashTimeout = setTimeout(() => {
+            if (btn.classList.contains('is-hovered') && !btn.classList.contains('is-pressed')) {
+              setButtonTransform(btn, { sx: 1.03, sy: 1.03, rot: currentTilt, ty: 0 });
+            }
+          }, 130);
+        } else if (state.tilt) {
+          setButtonTransform(btn, { sx: 1, sy: 1, rot: currentTilt, ty: 0 });
+        }
+
+        // 播放進入音效與隨機音高
+        let pitch = null;
+        if (state.sfx) {
+          pitch = soundEngine.play('enter');
+        }
+        logFeedback(`懸停「${label}」${state.tilt ? ` | 傾角 ${currentTilt.toFixed(1)}°` : ''}`, pitch);
+      });
+
+      // 滑鼠離開 (Pointer Leave)
+      btn.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'touch') return;
+        const wasHovered = btn.classList.contains('is-hovered');
+        btn.classList.remove('is-hovered', 'is-pressed');
+        clearTimeout(squashTimeout);
+
+        // 離開時的反向微幅 Q 彈回正 (Y微伸展 1.05, X微收縮 0.96 -> 恢復 1, 1)
+        if (state.squash && wasHovered) {
+          setButtonTransform(btn, { sx: 0.96, sy: 1.05, rot: 0, ty: 0 });
+          squashTimeout = setTimeout(() => {
+            setButtonTransform(btn, { sx: 1, sy: 1, rot: 0, ty: 0 });
+          }, 110);
+        } else {
+          setButtonTransform(btn, { sx: 1, sy: 1, rot: 0, ty: 0 });
+        }
+
+        if (state.sfx && wasHovered) {
+          const pitch = soundEngine.play('leave');
+          logFeedback(`離開「${label}」`, pitch);
+        }
+      });
+
+      // 按下 (Pointer Down) -> 外邊框與背板下沉 + 內縮立體感
+      btn.addEventListener('pointerdown', () => {
+        btn.classList.add('is-pressed');
+        clearTimeout(squashTimeout);
+
+        if (state.press) {
+          // 下沉並產生立體縮小感
+          const pressSx = state.squash ? 0.96 : 0.95;
+          const pressSy = state.squash ? 0.91 : 0.95;
+          setButtonTransform(btn, { sx: pressSx, sy: pressSy, rot: currentTilt * 0.5, ty: 1 });
+        }
+      });
+
+      // 鬆開 / 完成點擊 (Pointer Up) -> 彈簧回彈 + 擴散光圈 + 確認音效
+      btn.addEventListener('pointerup', () => {
+        if (!btn.classList.contains('is-pressed')) return;
+        btn.classList.remove('is-pressed');
+
+        // 鬆開時產生向外的過衝回彈 (Overshoot Rebound)
+        if (state.press || state.squash) {
+          setButtonTransform(btn, { sx: 1.08, sy: 0.92, rot: currentTilt, ty: 0 });
+          squashTimeout = setTimeout(() => {
+            const isHover = btn.classList.contains('is-hovered');
+            setButtonTransform(btn, {
+              sx: isHover && state.squash ? 1.03 : 1,
+              sy: isHover && state.squash ? 1.03 : 1,
+              rot: isHover && state.tilt ? currentTilt : 0,
+              ty: 0
+            });
+          }, 125);
+        } else {
+          setButtonTransform(btn, { sx: 1, sy: 1, rot: 0, ty: 0 });
+        }
+
+        // 產生向外拓展的光圈
+        if (state.ripple) {
+          spawnRippleRing(btn);
+        }
+
+        // 播放點擊確認音效
+        let pitch = null;
+        if (state.sfx) {
+          pitch = soundEngine.play('click');
+        }
+        logFeedback(`點擊「${label}」！${state.ripple ? '釋放擴散光圈' : ''}`, pitch);
+      });
+
+      // 處理觸控取消
+      btn.addEventListener('pointercancel', () => {
+        btn.classList.remove('is-pressed', 'is-hovered');
+        resetButtonTransform(btn);
+      });
+    });
+
+    /**
+     * ============================================================================
+     * 6. 場景進出：多個按鈕先後逐個出現的層級動畫 (Staggered Choreography)
+     * ============================================================================
+     */
+    let isReplaying = false;
+
+    function replayStaggeredEntrance() {
+      if (isReplaying) return;
+      isReplaying = true;
+
+      const useStagger = state.stagger;
+      logFeedback(useStagger ? '正在播放：按鈕逐個退場與逐個入場層級動畫...' : '無入場動畫：所有按鈕同時瞬間切換');
+
+      // 1. 先讓按鈕逐個退場（或同時隱藏）
+      btnSlots.forEach((slot, idx) => {
+        slot.classList.toggle('no-stagger-anim', !useStagger);
+        const exitDelay = useStagger ? idx * 55 : 0;
+        setTimeout(() => {
+          slot.classList.add('is-hidden');
+        }, exitDelay);
+      });
+
+      // 2. 退場完成後，逐個進場並搭配遞增音高音效
+      const entranceStartDelay = useStagger ? (btnSlots.length * 55 + 260) : 140;
+
+      setTimeout(() => {
+        btnSlots.forEach((slot, idx) => {
+          const enterDelay = useStagger ? idx * 95 : 0;
+          setTimeout(() => {
+            slot.classList.remove('is-hidden');
+            // 若開啟音效且開啟逐個入場，播放輕快的階梯音高
+            if (state.sfx && useStagger) {
+              const stepPitch = 0.9 + idx * 0.08;
+              const actualPitch = soundEngine.play('whoosh', stepPitch);
+              pitchValueEl.textContent = `${actualPitch.toFixed(2)}x`;
+            }
+          }, enterDelay);
+        });
+
+        setTimeout(() => {
+          isReplaying = false;
+          logFeedback('主選單入場完畢！');
+        }, useStagger ? btnSlots.length * 95 + 200 : 100);
+      }, entranceStartDelay);
+    }
+
+    document.getElementById('replay-entrance-btn').addEventListener('click', replayStaggeredEntrance);
+
+    /**
+     * ============================================================================
+     * 7. 預設階段切換、細項開關與主題色彩切換
+     * ============================================================================
+     */
+    presetBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.dataset.preset;
+        if (preset === '0') {
+          Object.keys(state).forEach((k) => (state[k] = false));
+        } else if (preset === '1') {
+          state.font = true;
+          state.skin = true;
+          state.squash = false;
+          state.tilt = false;
+          state.press = false;
+          state.ripple = false;
+          state.sfx = false;
+          state.stagger = false;
+        } else if (preset === '2') {
+          state.font = true;
+          state.skin = true;
+          state.squash = true;
+          state.tilt = true;
+          state.press = true;
+          state.ripple = true;
+          state.sfx = false;
+          state.stagger = false;
+        } else if (preset === '3') {
+          Object.keys(state).forEach((k) => (state[k] = true));
+        }
+
+        applyStateToUI();
+        if (preset === '3') {
+          replayStaggeredEntrance();
+        } else {
+          logFeedback(`已切換至「${btn.innerText.replace('\n', ' - ')}」`);
+        }
+      });
+    });
+
+    // 綁定個別核取方塊事件
+    Object.entries(checkboxes).forEach(([key, el]) => {
+      el.addEventListener('change', (e) => {
+        state[key] = e.target.checked;
+        applyStateToUI();
+        if (key === 'stagger' && state.stagger) {
+          replayStaggeredEntrance();
+        }
+      });
+    });
+
+    // 每一步卡片右上角的「全開/關」快捷鍵
+    document.querySelectorAll('.step-batch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const step = btn.dataset.toggleStep;
+        if (step === '1') {
+          const next = !(state.font && state.skin);
+          state.font = next;
+          state.skin = next;
+        } else if (step === '2') {
+          const next = !(state.squash && state.tilt && state.press && state.ripple);
+          state.squash = next;
+          state.tilt = next;
+          state.press = next;
+          state.ripple = next;
+        } else if (step === '3') {
+          const next = !(state.sfx && state.stagger);
+          state.sfx = next;
+          state.stagger = next;
+          if (next) replayStaggeredEntrance();
+        }
+        applyStateToUI();
+      });
+    });
+
+    // 靜音切換
+    const muteBtn = document.getElementById('mute-toggle-btn');
+    const muteIcon = document.getElementById('mute-icon');
+    const muteLabel = document.getElementById('mute-label');
+
+    muteBtn.addEventListener('click', () => {
+      soundEngine.isMuted = !soundEngine.isMuted;
+      if (soundEngine.isMuted) {
+        muteIcon.textContent = '🔇';
+        muteLabel.textContent = '音效靜音';
+        muteBtn.classList.add('border-rose-500/40', 'text-rose-300');
+      } else {
+        muteIcon.textContent = '🔊';
+        muteLabel.textContent = '音效開啟';
+        muteBtn.classList.remove('border-rose-500/40', 'text-rose-300');
+        soundEngine.play('enter', 1.05);
+      }
+    });
+
+    // 像素皮膚配色主題切換
+    const themes = {
+      classic: {
+        '--pixel-border-default': '#2d3250',
+        '--pixel-border-hover': '#fbbf24',
+        '--pixel-face-default': '#f8fafc',
+        '--pixel-face-hover': '#fffbeb',
+        '--pixel-text-default': '#1e293b',
+        '--pixel-text-hover': '#d97706',
+        '--pixel-shadow-color': '#090b12'
+      },
+      emerald: {
+        '--pixel-border-default': '#14532d',
+        '--pixel-border-hover': '#4ade80',
+        '--pixel-face-default': '#dcfce7',
+        '--pixel-face-hover': '#f0fdf4',
+        '--pixel-text-default': '#14532d',
+        '--pixel-text-hover': '#15803d',
+        '--pixel-shadow-color': '#052e16'
+      },
+      cyber: {
+        '--pixel-border-default': '#312e81',
+        '--pixel-border-hover': '#38bdf8',
+        '--pixel-face-default': '#1e1b4b',
+        '--pixel-face-hover': '#172554',
+        '--pixel-text-default': '#e0e7ff',
+        '--pixel-text-hover': '#38bdf8',
+        '--pixel-shadow-color': '#09071d'
+      }
+    };
+
+    document.querySelectorAll('.theme-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const themeKey = btn.dataset.theme;
+        const vars = themes[themeKey];
+        if (!vars) return;
+
+        Object.entries(vars).forEach(([prop, val]) => {
+          document.documentElement.style.setProperty(prop, val);
+        });
+
+        // 更新按鈕選中樣式
+        document.querySelectorAll('.theme-btn').forEach((b) => {
+          b.className = 'theme-btn cursor-pointer px-2.5 py-1 rounded text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500';
+        });
+        btn.className = 'theme-btn cursor-pointer px-2.5 py-1 rounded text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-400';
+
+        // 若尚未開啟像素皮膚，自動幫使用者開啟方便預覽
+        if (!state.skin) {
+          state.skin = true;
+          applyStateToUI();
+        }
+        if (state.sfx) soundEngine.play('enter');
+      });
+    });
+
+    // 初始化渲染與首次入場動畫
+    window.addEventListener('DOMContentLoaded', () => {
+      applyStateToUI();
+      // 首次載入時播放逐個入場效果
+      btnSlots.forEach((slot) => slot.classList.add('is-hidden'));
+      setTimeout(() => {
+        btnSlots.forEach((slot, idx) => {
+          setTimeout(() => {
+            slot.classList.remove('is-hidden');
+          }, idx * 95);
+        });
+      }, 150);
+    });
+  </script>
+</body>
+</html>
