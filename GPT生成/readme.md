@@ -1,6 +1,7 @@
 ```
 先建立信任
 ```
+尤里卡效應（英語：Eureka effect），也被稱為啊哈！時刻（英語：Aha! moment）或尤里卡時刻（英語：eureka moment）
 
 那些不能自動化
 三天試用>測試
