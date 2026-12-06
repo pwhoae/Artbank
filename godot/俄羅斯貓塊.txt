@@ -1,0 +1,142 @@
+https://share.gemini.google/3L39iyfdtJtX 俄羅斯貓塊
+將這套 HTML/JS 的拼圖玩法與視覺設計轉換為 Godot Engine 4 (GDScript)，架構可以拆解為 場景設計（Scene Structure） 與 核心邏輯腳本（Core Scripts） 兩個部分。以下是完整的轉換方案與 Godot 實作思維：1. 場景架構設計 (Scene Structure)建議在 Godot 中採用以下節點層級架構：PlaintextMainScene (Node2D)
+├── Background (Sprite2D / ColorRect)       # 木地板背景與日光陰影
+├── CarpetArea (Control / Node2D)           # 粉紅波浪地毯與 Grid 容器
+│   └── GridBoard (TileMapLayer / Node2D)   # 放置格子與碰撞偵測
+├── CatsContainer (Node2D)                  # 存放所有可拖拽的貓咪
+│   ├── Cat_Calico (Area2D / RigidBody2D)
+│   ├── Cat_LongBlack (Area2D)
+│   └── ...
+└── UILayer (CanvasLayer)                   # 按鈕、旋轉提示、勝利 Pop-up
+2. 核心邏輯與 GDScript 實現A. 貓咪形狀資料結構 (Polyomino Shape)在 Godot 中，使用二維陣列（Array of Vector2i）來代表貓咪佔據的網格座標。GDScript# CatData.gd 或寫在 Cat.gd 內
+class_name CatPiece
+extends Area2D
+
+signal piece_dropped(piece)
+
+# 定義貓咪的形狀（以相對座標表示，例如 L 形、一字形）
+@export var shape_grid: Array[Vector2i] = [
+	Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)
+]
+
+var is_dragging: bool = false
+var drag_offset: Vector2 = Vector2.ZERO
+var grid_position: Vector2i = Vector2i(-1, -1) # 當前在地毯網格的位置
+
+@onready var sprite: Sprite2D = $Sprite2D
+
+func _input_event(_viewport, event, _shape_idx):
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			start_drag()
+		else:
+			stop_drag()
+
+func _process(_delta):
+	if is_dragging:
+		global_position = get_global_mouse_position() - drag_offset
+
+func start_drag():
+	is_dragging = true
+	drag_offset = get_global_mouse_position() - global_position
+	z_index = 10 # 拖拽時拉到最上層
+	# 可在此加入音效或縮放動畫 (Tween)
+	var tween = create_tween()
+	tween.tween_property(self, "scale", Vector2(1.05, 1.05), 0.1)
+
+func stop_drag():
+	is_dragging = false
+	z_index = 1
+	var tween = create_tween()
+	tween.tween_property(self, "scale", Vector2(1.0, 1.0), 0.1)
+	emit_signal("piece_dropped", self)
+
+# 旋轉貓咪 (90度)
+func rotate_piece():
+	var new_shape: Array[Vector2i] = []
+	for cell in shape_grid:
+		# 順時針旋轉 90 度公式: (x, y) -> (-y, x)
+		new_shape.append(Vector2i(-cell.y, cell.x))
+	
+	shape_grid = new_shape
+	
+	# 視覺旋轉
+	var tween = create_tween()
+	tween.tween_property(self, "rotation_degrees", rotation_degrees + 90, 0.15)
+B. 網格盤面管理與對齊 (Grid Manager & Snapping)主場景腳本負責計算網格對齊、碰撞檢查與放置判定：GDScript# GridBoard.gd
+extends Node2D
+
+@export var grid_size: Vector2i = Vector2i(6, 4) # 6x4 網格
+@export var cell_size: float = 64.0              # 單一格子像素大小
+@export var board_origin: Vector2 = Vector2(300, 200) # 地毯左上角世界座標
+
+# 用於記錄盤面佔用狀態的字典 Dictionary (Vector2i -> CatPiece)
+var occupied_cells: Dictionary = {}
+
+func _ready():
+	# 初始化網格
+	for cat in get_tree().get_nodes_in_group("cats"):
+		cat.connect("piece_dropped", Callable(self, "_on_cat_dropped"))
+
+# 拖拽結束後處理
+func _on_cat_dropped(cat: CatPiece):
+	# 1. 算出貓咪的原點相對網格座標
+	var local_pos = cat.global_position - board_origin
+	var target_grid_x = round(local_pos.x / cell_size)
+	var target_grid_y = round(local_pos.y / cell_size)
+	var target_grid_pos = Vector2i(target_grid_x, target_grid_y)
+	
+	# 2. 檢查是否可放置
+	if can_place_cat(cat, target_grid_pos):
+		place_cat(cat, target_grid_pos)
+		check_win_condition()
+	else:
+		return_to_spawn(cat)
+
+func can_place_cat(cat: CatPiece, target_pos: Vector2i) -> bool:
+	for cell in cat.shape_grid:
+		var current_cell = target_pos + cell
+		
+		# 檢查是否超出邊界
+		if current_cell.x < 0 or current_cell.x >= grid_size.x or \
+		   current_cell.y < 0 or current_cell.y >= grid_size.y:
+			return false
+			
+		# 檢查是否與其他貓咪重疊（排除自己原先佔用的位置）
+		if occupied_cells.has(current_cell) and occupied_cells[current_cell] != cat:
+			return false
+			
+	return true
+
+func place_cat(cat: CatPiece, target_pos: Vector2i):
+	# 清除舊位置紀錄
+	clear_cat_from_board(cat)
+	
+	# 記錄新位置
+	cat.grid_position = target_pos
+	for cell in cat.shape_grid:
+		occupied_cells[target_pos + cell] = cat
+		
+	# 吸附到網格中心座標 (Snap to Grid)
+	var snap_world_pos = board_origin + Vector2(target_pos) * cell_size
+	var tween = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(cat, "global_position", snap_world_pos, 0.15)
+	
+	# 播放放置音效
+	AudioManager.play_sfx("place_cat")
+
+func clear_cat_from_board(cat: CatPiece):
+	var keys_to_remove = []
+	for key in occupied_cells:
+		if occupied_cells[key] == cat:
+			keys_to_remove.append(key)
+	for key in keys_to_remove:
+		occupied_cells.erase(key)
+
+func return_to_spawn(cat: CatPiece):
+	clear_cat_from_board(cat)
+	# 彈回預設備用區位置
+	cat.grid_position = Vector2i(-1, -1)
+	# ... 執行 Return 動畫
+C. 勝利條件檢查與 Zzz 特效 (Win & Particles)勝利檢測：當 occupied_cells.size() == grid_size.x * grid_size.y 且所有格子皆被填滿時觸發。睡覺動畫（Zzz Particle）：
+在 Godot 中可建立一個 CPUParticles2D 或 GPUParticles2D 節點附著在貓咪頭部：Texture: Zzz 文字圖片或 LabelDirection: Vector2(0, -1) 上升Initial Velocity: 20~40Scale Curve: 由小漸大再淡出 (Modulate Alpha)3. HTML Demo 到 Godot 轉換對照表HTML/JS Web Canvas 功能Godot 4 最佳對應做法HTML5 Canvas / SVG 貓咪Sprite2D + PNG / SVG 圖片，或 Polygon2D 繪製Mouse Drag Events (mousedown/move)Area2D + _input_event() 或 Control 節點的 _gui_input()Snap to Grid (數學計算)Vector2i 格子座標 轉換世界座標 (Vector2)CSS Keyframes 動畫 (Zzz, 浮動)GPUParticles2D / Tween 動畫系統Web Audio API (程式生成音效)AudioStreamPlayer 搭配 .wav / .ogg 音效檔Canvas / CSS 溫馨光影PointLight2D / CanvasModulate 實現暖色陽光照射效果

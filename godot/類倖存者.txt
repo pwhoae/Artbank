@@ -1,0 +1,391 @@
+
+
+類幸存者
+角色收集金弊+經驗
+角色/BOSS:階段強化+動作[角色:攻擊+閃+大招]
+需要打擊感,角色爽感
+
+
+這是一套可以直接移植到 **Godot 4.x** 的類倖存者 (Survivor-like) DEMO 完整項目架構與核心 GDScript 腳本。
+
+這套設計專門針對 **打擊感 (Juice)**、**動作與階段 (Dash/Ult/Phase)** 以及 **經驗/金幣收集** 進行了模組化寫法。
+
+---
+
+## 📁 項目目錄結構 (Project Structure)
+
+```text
+res://
+├── Scenes/
+│   ├── Main.tscn              # 遊戲主場景 (包含 LevelManager / Spawner)
+│   ├── Player.tscn            # 玩家 (CharacterBody2D)
+│   ├── EnemyBase.tscn         # 敵人基礎類 (CharacterBody2D)
+│   ├── Boss.tscn              # BOSS 獨立場景 (繼承或包含 Phase 邏輯)
+│   ├── Bullet.tscn            # 子彈 (Area2D)
+│   ├── Gem.tscn               # 經驗/金幣掉落物 (Area2D)
+│   └── UI/
+│       ├── HUD.tscn           # 血條、能量條、經驗條、擊殺數
+│       └── LevelUpCard.tscn   # 3選1 升級彈窗
+├── Scripts/
+│   ├── Player.gd
+│   ├── EnemyBase.gd
+│   ├── Boss.gd
+│   ├── Bullet.gd
+│   ├── Gem.gd
+│   └── Juiciness.gd           # 全局打擊感工具 (Hitstop / Shake)
+└── Sound/                     # 音效檔 (.wav / .ogg)
+
+```
+
+---
+
+## 🛠️ 核心腳本實現 (GDScript)
+
+### 1. 打擊感與視覺效果全局工具 (`Juiciness.gd`)
+
+建立一個單例 (Autoload) 或工具腳本，專門負責畫面震動與擊中停頓 (Hitstop)。
+
+```gdscript
+# Juiciness.gd (Autoload name: Juiciness)
+extends Node
+
+var shake_strength: float = 0.0
+var shake_decay: float = 15.0
+
+func _process(delta: float) -> void:
+	if shake_strength > 0:
+		shake_strength = lerp(shake_strength, 0.0, shake_decay * delta)
+		var camera = get_viewport().get_camera_2d()
+		if camera:
+			camera.offset = Vector2(
+				randf_range(-shake_strength, shake_strength),
+				randf_range(-shake_strength, shake_strength)
+			)
+
+# 觸發螢幕震動
+func screen_shake(strength: float = 8.0) -> void:
+	shake_strength = strength
+
+# 觸發 Hitstop (微凍結)
+func hitstop(duration: float = 0.04, time_scale: float = 0.05) -> void:
+	Engine.time_scale = time_scale
+	await get_tree().create_timer(duration * time_scale, true, false, true).timeout
+	Engine.time_scale = 1.0
+
+# 受擊閃白 (Hit Flash)
+func flash_sprite(sprite: CanvasItem, duration: float = 0.08) -> void:
+	var tween = sprite.create_tween()
+	sprite.modulate = Color(5, 5, 5, 1) # 高亮閃白
+	tween.tween_property(sprite, "modulate", Color(1, 1, 1, 1), duration)
+
+```
+
+---
+
+### 2. 玩家控制器 (`Player.gd`)
+
+包含 8 方向移動、自動瞄準發射、閃避（帶 0.3s 無敵幀 i-frame）、全屏大招以及拾取經驗。
+
+```gdscript
+# Player.gd
+extends CharacterBody2D
+
+signal level_up
+signal hp_changed(current_hp, max_hp)
+
+@export var move_speed: float = 200.0
+@export var max_hp: float = 100.0
+var current_hp: float
+
+# Dash
+var is_dashing: bool = false
+var dash_cd_timer: float = 0.0
+@export var dash_cd: float = 2.0
+var is_invulnerable: bool = false
+
+# Ult
+var ult_energy: float = 0.0
+var max_ult_energy: float = 100.0
+
+# 攻擊
+@export var bullet_scene: PackedScene
+var attack_timer: float = 0.0
+@export var attack_cooldown: float = 0.25
+
+@onready var sprite = $Sprite2D
+
+func _ready() -> void:
+	current_hp = max_hp
+	emit_signal("hp_changed", current_hp, max_hp)
+
+func _physics_process(delta: float) -> void:
+	# 1. 冷卻處理
+	if dash_cd_timer > 0: dash_cd_timer -= delta
+	attack_timer -= delta
+
+	# 2. 移動邏輯
+	if not is_dashing:
+		var input_dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+		velocity = input_dir.normalized() * move_speed
+		move_and_slide()
+
+	# 3. 自動攻擊
+	if attack_timer <= 0:
+		auto_attack()
+		attack_timer = attack_cooldown
+
+	# 4. 輸入檢測
+	if Input.is_action_just_pressed("dash") and dash_cd_timer <= 0:
+		perform_dash()
+
+	if Input.is_action_just_pressed("ultimate") and ult_energy >= max_ult_energy:
+		cast_ultimate()
+
+func perform_dash() -> void:
+	is_dashing = true
+	is_invulnerable = true
+	dash_cd_timer = dash_cd
+	
+	var input_dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if input_dir == Vector2.ZERO:
+		input_dir = Vector2.RIGHT
+		
+	var tween = create_tween()
+	tween.tween_property(self, "velocity", input_dir.normalized() * move_speed * 3.5, 0.2)
+	
+	# 無敵時間 0.3 秒
+	get_tree().create_timer(0.3).timeout.connect(func(): is_invulnerable = false)
+	tween.finished.connect(func(): is_dashing = false)
+
+func auto_attack() -> void:
+	var closest_enemy = get_closest_enemy()
+	if not closest_enemy or not bullet_scene: return
+	
+	var bullet = bullet_scene.instantiate()
+	bullet.global_position = global_position
+	bullet.direction = (closest_enemy.global_position - global_position).normalized()
+	get_parent().add_child(bullet)
+
+func cast_ultimate() -> void:
+	ult_energy = 0.0
+	Juiciness.screen_shake(15.0)
+	Juiciness.hitstop(0.08)
+	
+	# 全屏 AOE 與清除敵人子彈
+	get_tree().call_group("bullets_enemy", "queue_free")
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(enemy) and enemy.has_method("take_damage"):
+			var dist = global_position.distance_to(enemy.global_position)
+			if dist < 600: # 全屏/大範圍判定
+				enemy.take_damage(150, true)
+
+func take_damage(amount: float) -> void:
+	if is_invulnerable: return
+	current_hp -= amount
+	Juiciness.screen_shake(5.0)
+	emit_signal("hp_changed", current_hp, max_hp)
+	if current_hp <= 0:
+		get_tree().reload_current_scene()
+
+func get_closest_enemy() -> Node2D:
+	var enemies = get_tree().get_nodes_in_group("enemies")
+	var closest: Node2D = null
+	var min_dist = INF
+	for e in enemies:
+		var d = global_position.distance_to(e.global_position)
+		if d < min_dist:
+			min_dist = d
+			closest = e
+	return closest
+
+```
+
+---
+
+### 3. 敵人基礎類與頭頂血條 (`EnemyBase.gd`)
+
+包含動態血條、受擊閃白、打擊感懸停與飄字。
+
+```gdscript
+# EnemyBase.gd
+extends CharacterBody2D
+class_name EnemyBase
+
+@export var max_hp: float = 30.0
+var current_hp: float
+@export var speed: float = 80.0
+@export var damage: float = 10.0
+
+@onready var sprite = $Sprite2D
+@onready var hp_bar = $TextureProgressBar # 或 ProgressBar
+
+func _ready() -> void:
+	add_to_group("enemies")
+	current_hp = max_hp
+	if hp_bar:
+		hp_bar.max_value = max_hp
+		hp_bar.value = current_hp
+		hp_bar.visible = false # 滿血隱藏
+
+func _physics_process(_delta: float) -> void:
+	var player = get_tree().get_first_node_in_group("player")
+	if player:
+		var dir = (player.global_position - global_position).normalized()
+		velocity = dir * speed
+		move_and_slide()
+
+func take_damage(amount: float, is_crit: bool = false) -> void:
+	current_hp -= amount
+	
+	# 更新頭頂血條
+	if hp_bar:
+		hp_bar.visible = true
+		hp_bar.value = current_hp
+	
+	# 打擊感回饋
+	Juiciness.flash_sprite(sprite)
+	if is_crit:
+		Juiciness.hitstop(0.04)
+		Juiciness.screen_shake(4.0)
+	
+	# 彈出傷害數字 (飄字)
+	spawn_damage_number(amount, is_crit)
+	
+	if current_hp <= 0:
+		die()
+
+func spawn_damage_number(amount: float, is_crit: bool) -> void:
+	var label = Label.new()
+	label.text = str(int(amount))
+	label.global_position = global_position + Vector2(randf_range(-10, 10), -20)
+	label.modulate = Color.RED if is_crit else Color.WHITE
+	label.scale = Vector2(1.5, 1.5) if is_crit else Vector2(1, 1)
+	get_parent().add_child(label)
+	
+	var tween = label.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position:y", label.position.y - 30, 0.4)
+	tween.tween_property(label, "modulate:a", 0.0, 0.4)
+	tween.finished.connect(label.queue_free)
+
+func die() -> void:
+	# 掉落經驗/金幣寶石 Scene
+	queue_free()
+
+```
+
+---
+
+### 4. BOSS 兩階段強化腳本 (`Boss.gd`)
+
+繼承或擴展敵人基礎邏輯，加入 **Phase 2 狂暴轉換**。
+
+```gdscript
+# Boss.gd
+extends EnemyBase
+
+var phase: int = 1
+@export var phase2_hp_threshold: float = 0.5 # 50% 血量觸發 Phase 2
+
+# 彈幕發射計時
+var shoot_timer: float = 0.0
+
+func _ready() -> void:
+	super._ready()
+	max_hp = 1000.0
+	current_hp = max_hp
+	speed = 50.0
+
+func _physics_process(delta: float) -> void:
+	super._physics_process(delta)
+	
+	# 檢測 Phase 階段
+	if phase == 1 and (current_hp / max_hp) <= phase2_hp_threshold:
+		enter_phase_2()
+
+	# Boss 彈幕行為
+	shoot_timer -= delta
+	if shoot_timer <= 0:
+		cast_boss_attack()
+		shoot_timer = 1.5 if phase == 1 else 0.7 # Phase 2 攻擊頻率翻倍
+
+func enter_phase_2() -> void:
+	phase = 2
+	speed *= 1.4
+	
+	# 視覺狂暴感：縮放變大 + 變紅發光 + 強烈螢幕震動
+	Juiciness.screen_shake(12.0)
+	Juiciness.hitstop(0.1)
+	
+	var tween = create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(self, "scale", Vector2(1.8, 1.8), 0.5)
+	tween.tween_property(sprite, "self_modulate", Color(2.0, 0.3, 0.3, 1.0), 0.5)
+
+func cast_boss_attack() -> void:
+	# Phase 1: 8 方向彈幕 / Phase 2: 16 方向狂暴彈幕
+	var count = 8 if phase == 1 else 16
+	for i in range(count):
+		var angle = i * (PI * 2 / count)
+		var dir = Vector2.RIGHT.rotated(angle)
+		spawn_boss_bullet(dir)
+
+func spawn_boss_bullet(dir: Vector2) -> void:
+	# 實例化 Boss 子彈並設定群組為 "bullets_enemy"
+	pass
+
+```
+
+---
+
+### 5. 經驗/金幣寶石與磁鐵吸附 (`Gem.gd`)
+
+```gdscript
+# Gem.gd
+extends Area2D
+
+@export var exp_value: int = 10
+var is_magnetized: bool = false
+var target_player: Node2D = null
+var speed: float = 300.0
+
+func _ready() -> void:
+	body_entered.connect(_on_body_entered)
+
+func _process(delta: float) -> void:
+	if not is_magnetized:
+		var player = get_tree().get_first_node_in_group("player")
+		if player and global_position.distance_to(player.global_position) < 120.0: # 磁鐵吸附範圍
+			is_magnetized = true
+			target_player = player
+	else:
+		if is_instance_valid(target_player):
+			speed += 600.0 * delta # 加速飛向玩家
+			global_position = global_position.move_toward(target_player.global_position, speed * delta)
+
+func _on_body_entered(body: Node2D) -> void:
+	if body.is_in_group("player"):
+		if body.has_method("add_exp"):
+			body.add_exp(exp_value)
+		queue_free()
+
+```
+
+---
+
+## 🎮 在 Godot 專案中配置的關鍵設定
+
+1. **Input Map (按鍵綁定)**：
+* 進入 `Project Settings` ➔ `Input Map` 建立：
+* `dash` ➔ 綁定 `Space` / 手把 `L1` 或 `A`
+* `ultimate` ➔ 綁定 `E` / 手把 `R1` 或 `Y`
+
+
+
+
+2. **Camera2D (鏡頭設置)**：
+* 將 `Camera2D` 掛載在 Player 下方，並開啓 `Position Smoothing`（平滑跟隨）。
+
+
+3. **Autoload (單例設置)**：
+* 將 `Juiciness.gd` 添加到 `Project Settings` ➔ `Autoload` 中，方便任何地方直接呼叫 `Juiciness.screen_shake()` 與 `Juiciness.hitstop()`。
