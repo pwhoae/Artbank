@@ -58,7 +58,7 @@
 
 ### 待研究連結與影片
 
-- [Gemini 分享：置頂留言區相關資料](https://share.gemini.google/J1jbLkY45z4H)
+- [B站 SponsorBlock 設計](https://share.gemini.google/J1jbLkY45z4H)
 - [Bilibili：大家不要緊張，我只想教大家把 PPT 做得有趣點](https://www.bilibili.com/video/BV18S4y1m75y/?share_source=copy_web&vd_source=d7f849d08eeb1405afe10c2ea0062d8e)
 - [PhotoPlus Live 活動頁](https://live.photoplus.cn/live/57552627?accessFrom=live&userType=null&state=STATE&code=071ro50w3753b83aZx1w3zn8ti3ro50V#/live)
 - [HKSTP OPC BUILD 項目發佈暨騰訊雲 TVP 走進香港科學園](https://www.hkstp.org/)（原始筆記未附活動專頁，先保留主站入口）
