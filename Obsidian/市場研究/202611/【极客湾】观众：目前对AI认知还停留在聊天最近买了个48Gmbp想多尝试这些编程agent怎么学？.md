@@ -4,7 +4,7 @@ source: "https://www.bilibili.com/video/BV1uQ1MzzEGD/?spm_id_from=333.1245.0.0"
 author:
   - "[[极客Cut]]"
 published: 2026-11-29
-created: 2026-11-30
+created: 2026-12-06
 description: "11月28日直播片段【极客湾Geekerwan】主页：https://space.bilibili.com/25876945【极客湾Geekerwan】直播间 ：https://live.bilibili.com/544843 每周六晚9点，陪你聊科技"
 tags:
   - "clippings"
