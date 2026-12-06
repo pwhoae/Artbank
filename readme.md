@@ -1,3 +1,12 @@
+設計:參考youtube sponser skip
+
+做b站的youtube sponser skip
+
+提前讀取字幕》偵測廣告 跳過廣告
+
+置頂留言區
+https://share.gemini.google/J1jbLkY45z4H
+
 miora.ai
 【大家不要紧张，我只想教大家把PPT做得有趣点。】 https://www.bilibili.com/video/BV18S4y1m75y/?share_source=copy_web&vd_source=d7f849d08eeb1405afe10c2ea0062d8e 
  
