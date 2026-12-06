@@ -40,21 +40,7 @@
 
 ---
 
-## 📥 待整理收件匣 (Inbox)
 
-> 暫存新發現的網站、影片、想法與待驗證方向。確認用途後，再移至對應分類。
-
-### AI / 設計 / 內容工具
-
-| 名稱 | 用途 / 備註 | 連結 |
-| :--- | :--- | :--- |
-| Miora AI | AI 工具，待補充具體用途 | [miora.ai](https://miora.ai/) |
-| Lovart | AI 設計工具 | [Lovart](https://www.lovart.ai/zh-TW) |
-| Napkin | 視覺化內容與圖表 | [Napkin](https://app.napkin.ai/page/CgoiCHByb2Qtb25lEiwKBFBhZ2UaJDJmNjRiMmVjLWIyMDQtNGRlNC04ODE1LWNlZTU0MTZkZjc2MQ) |
-| PartyRock | AWS AI 應用範例：ATS Optimized CV Builder | [開啟範例](https://partyrock.aws/u/Mohameed/1UyjrVQWW/ATS-Optimized-CV-Builder) |
-| GenVizu | 視覺化工具 | [genvizu.com](https://genvizu.com/zh) |
-| Meigen | AI 工具，待補充用途 | [meigen.ai](https://www.meigen.ai/) |
-| Tripo3D | AI 3D 模型生成 | [Tripo3D](https://www.tripo3d.ai/zh) |
 
 ### 待研究連結與影片
 
