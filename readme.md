@@ -358,5 +358,9 @@
 > 提醒：資源的免費方案、授權條款、插件相容性及網站可用性可能改變。用於商業作品前，請再次確認官方資訊。
 
 ---
+## 📷 相簿與紀錄
+
+https://github.com/pwhoae/Artbank/blob/main/GPT%E7%94%9F%E6%88%90/%E7%9B%B8%E7%89%87.md
+---
 
 [⬆️ 回到頂部](#-artbank--gamedev-resource-hub)
