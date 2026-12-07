@@ -1,5 +1,6 @@
 ```
 先建立信任
+opc：清日常 |dashboard|iphone
 ```
 找客戶+MVP 了解業務
 用model flash 構思 max 全力
