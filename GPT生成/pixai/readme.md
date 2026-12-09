@@ -10,3 +10,4 @@ lora模型
 畫風:[赛璐珞风格]
 氛圍:[冬天,霧氣]
 參考寫法生成pixai prompt
+https://github.com/pwhoae/Artbank/blob/main/GPT%E7%94%9F%E6%88%90/pixai/%E6%BC%AB%E7%95%AB.md
