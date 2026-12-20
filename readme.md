@@ -1,3 +1,4 @@
+永遠想做看魔術的人
 # 🎨 Artbank & GameDev Resource Hub
 
 > 個人美術、遊戲開發、UI/UX、AI 工具與創作流程知識庫。  
