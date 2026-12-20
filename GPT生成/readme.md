@@ -5,7 +5,7 @@ opc：清日常 |dashboard|iphone
 ai 自動翻譯的插件
 ai 優代Wi-Fi
 做了个让画画有书写声的时尚小垃圾
-
+~設計師美好的自我感動~
 ```
 找客戶+MVP 了解業務
 用model flash 構思 max 全力
