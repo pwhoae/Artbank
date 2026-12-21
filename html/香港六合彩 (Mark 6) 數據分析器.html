@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mark 6 六合彩數據分析器</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Chart.js 用於數據視覺化 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- 引入 Font Awesome 圖標 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f1f5f9;
+        }
+        /* 六合彩波色立體球體樣式 */
+        .ball {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 9999px;
+            font-weight: 700;
+            color: white;
+            box-shadow: inset -2px -2px 6px rgba(0,0,0,0.3), 0 3px 6px rgba(0,0,0,0.15);
+            text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+            transition: transform 0.2s ease;
+        }
+        .ball:hover {
+            transform: scale(1.1);
+        }
+        .ball-red {
+            background: radial-gradient(circle at 30% 30%, #ff6b6b, #dc2626 60%, #991b1b);
+        }
+        .ball-blue {
+            background: radial-gradient(circle at 30% 30%, #60a5fa, #2563eb 60%, #1e40af);
+        }
+        .ball-green {
+            background: radial-gradient(circle at 30% 30%, #4ade80, #16a34a 60%, #166534);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- 頂部導航欄 -->
+    <header class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div class="flex items-center space-x-3">
+                <div class="flex -space-x-2">
+                    <span class="ball ball-red w-8 h-8 text-xs">M</span>
+                    <span class="ball ball-blue w-8 h-8 text-xs">6</span>
+                    <span class="ball ball-green w-8 h-8 text-xs"><i class="fas fa-chart-line"></i></span>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-black tracking-wide">Mark 6 數據分析器</h1>
+                    <p class="text-xs text-slate-300">香港六合彩統計、遺漏追蹤與智能選號系統</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <button onclick="openAddModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-lg text-sm font-medium transition shadow flex items-center gap-1.5">
+                    <i class="fas fa-plus"></i> 新增開獎
+                </button>
+                <button onclick="regenerateMockData(50)" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-sm font-medium transition shadow flex items-center gap-1.5">
+                    <i class="fas fa-sync-alt"></i> 重新模擬50期
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-grow w-full space-y-6">
+
+        <!-- 提示橫幅 (免責聲明) -->
+        <div class="bg-amber-50 border-l-4 border-amber-500 p-3 rounded-r-lg shadow-sm flex items-start sm:items-center justify-between gap-2 text-xs sm:text-sm text-amber-800">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-info-circle text-amber-500 text-base"></i>
+                <span>目前載入的是 <strong>模擬歷史開獎數據</strong>（可隨時手動新增真實期數）。統計結果僅供參考，請理性娛樂。</span>
+            </div>
+        </div>
+
+        <!-- 關鍵指標卡片 (KPI Cards) -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">分析總期數</p>
+                    <h3 id="stat-total-draws" class="text-2xl font-black text-slate-800 mt-1">0</h3>
+                </div>
+                <div class="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg">
+                    <i class="fas fa-database"></i>
+                </div>
+            </div>
+            <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">最熱門號碼</p>
+                    <div id="stat-hottest" class="mt-1 flex items-center gap-2">
+                        <span class="text-sm text-slate-400">載入中...</span>
+                    </div>
+                </div>
+                <div class="w-10 h-10 rounded-full bg-red-50 text-red-600 flex items-center justify-center text-lg">
+                    <i class="fas fa-fire"></i>
+                </div>
+            </div>
+            <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">最冷門/最久未開</p>
+                    <div id="stat-coldest" class="mt-1 flex items-center gap-2">
+                        <span class="text-sm text-slate-400">載入中...</span>
+                    </div>
+                </div>
+                <div class="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                    <i class="fas fa-snowflake"></i>
+                </div>
+            </div>
+            <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">奇偶比例 (單:雙)</p>
+                    <h3 id="stat-oddeven" class="text-xl font-black text-slate-800 mt-1">-- : --</h3>
+                </div>
+                <div class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                    <i class="fas fa-balance-scale"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- 智能選號生成器 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-5">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fas fa-magic text-purple-600"></i> 智能推薦選號
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">根據當前統計數據，選擇不同策略生成參考號碼組合</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="generateNumbers('balanced')" class="strategy-btn bg-slate-800 hover:bg-slate-700 text-white px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition shadow-sm">
+                        <i class="fas fa-balance-scale-right mr-1"></i> 奇偶大小平衡
+                    </button>
+                    <button onclick="generateNumbers('hot')" class="strategy-btn bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition shadow-sm">
+                        <i class="fas fa-fire mr-1"></i> 熱門追擊
+                    </button>
+                    <button onclick="generateNumbers('cold')" class="strategy-btn bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition shadow-sm">
+                        <i class="fas fa-snowflake mr-1"></i> 冷門反彈
+                    </button>
+                    <button onclick="generateNumbers('random')" class="strategy-btn bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition shadow-sm">
+                        <i class="fas fa-dice mr-1"></i> 完全隨機
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-slate-50 rounded-xl p-5 border border-slate-200/80 flex flex-col items-center justify-center min-h-[100px]">
+                <div id="generated-balls" class="flex flex-wrap justify-center gap-3 sm:gap-4 mb-3">
+                    <span class="text-sm text-slate-400">點擊上方按鈕生成推薦號碼</span>
+                </div>
+                <div id="generated-meta" class="text-xs text-slate-500 font-medium hidden flex flex-wrap justify-center gap-4"></div>
+            </div>
+        </section>
+
+        <!-- 圖表分析區域 -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- 1-49 頻率分佈圖 -->
+            <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-base sm:text-lg font-bold text-slate-800">
+                        <i class="fas fa-chart-bar text-indigo-600 mr-2"></i>1-49 號碼出現頻率
+                    </h2>
+                    <span class="text-xs text-slate-500 bg-slate-100 px-2 py-1 rounded">含特別號碼</span>
+                </div>
+                <div class="relative h-64 sm:h-72 w-full">
+                    <canvas id="freqChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 波色分佈與奇偶/大小統計 -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-800 mb-4">
+                        <i class="fas fa-palette text-pink-600 mr-2"></i>波色與屬性分佈
+                    </h2>
+                    <div class="relative h-48 w-full flex justify-center">
+                        <canvas id="colorChart"></canvas>
+                    </div>
+                </div>
+                <div class="mt-4 space-y-2 text-xs sm:text-sm border-t border-slate-100 pt-3">
+                    <div class="flex justify-between items-center">
+                        <span class="text-slate-600">大號 (25-49) vs 小號 (1-24)</span>
+                        <span id="stat-bigsmall" class="font-bold text-slate-800">-- : --</span>
+                    </div>
+                    <div class="w-full bg-slate-200 rounded-full h-2.5 flex overflow-hidden">
+                        <div id="bar-big" class="bg-indigo-600 h-2.5" style="width: 50%"></div>
+                        <div id="bar-small" class="bg-sky-400 h-2.5" style="width: 50%"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 1-49 號碼熱力與遺漏看板 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-800">
+                        <i class="fas fa-th text-emerald-600 mr-2"></i>全號碼冷熱與遺漏看板 (1-49)
+                    </h2>
+                    <p class="text-xs text-slate-500">上方數字為開出次數，下方為「遺漏期數」（距離上次開出經過多少期）</p>
+                </div>
+                <div class="flex items-center gap-2 text-xs">
+                    <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-red-600"></span> 紅波</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-blue-600"></span> 藍波</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-green-600"></span> 綠波</span>
+                </div>
+            </div>
+            <div id="number-grid" class="grid grid-cols-5 sm:grid-cols-7 md:grid-cols-10 gap-2 sm:gap-2.5">
+                <!-- 由 JS 動態生成 1-49 卡片 -->
+            </div>
+        </section>
+
+        <!-- 歷史開獎紀錄表 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex justify-between items-center">
+                <h2 class="text-base sm:text-lg font-bold text-slate-800">
+                    <i class="fas fa-history text-slate-600 mr-2"></i>歷史開獎紀錄 (最近期數)
+                </h2>
+                <button onclick="clearAllData()" class="text-xs text-red-500 hover:text-red-700 font-medium">
+                    <i class="fas fa-trash-alt mr-1"></i>清空重設
+                </button>
+            </div>
+            <div class="overflow-x-auto max-h-96 custom-scrollbar">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-slate-50 text-slate-600 text-xs uppercase sticky top-0 z-10 shadow-sm">
+                        <tr>
+                            <th class="py-3 px-4 font-semibold">期數 / 日期</th>
+                            <th class="py-3 px-4 font-semibold">正碼 (6個號碼)</th>
+                            <th class="py-3 px-4 font-semibold text-center">特別號</th>
+                            <th class="py-3 px-4 font-semibold text-right">和值</th>
+                            <th class="py-3 px-4 font-semibold text-center">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-tbody" class="divide-y divide-slate-100 text-sm">
+                        <!-- 由 JS 動態填充 -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 頁腳 -->
+    <footer class="bg-slate-900 text-slate-400 py-5 text-center text-xs mt-10">
+        <p>© 2026 Mark 6 數據分析器 | 本工具僅供數據統計學習與參考，不構成任何投注建議。</p>
+    </footer>
+
+    <!-- 新增開獎期數彈窗 (Modal) -->
+    <div id="add-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 transform transition-all">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-slate-800">新增開獎紀錄</h3>
+                <button onclick="closeAddModal()" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">期數名稱 (選填)</label>
+                    <input type="text" id="input-period" placeholder="例如：26/099" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">正碼 (輸入6個 1-49 不重複號碼，以逗號或空格分隔)</label>
+                    <input type="text" id="input-nums" placeholder="例如：3, 12, 21, 30, 41, 49" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">特別號碼 (1-49，不可與正碼重複)</label>
+                    <input type="number" id="input-special" min="1" max="49" placeholder="例如：18" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <p id="modal-error" class="text-xs text-red-600 hidden"></p>
+            </div>
+            <div class="mt-6 flex justify-end gap-2">
+                <button onclick="closeAddModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg font-medium">取消</button>
+                <button onclick="submitNewDraw()" class="px-4 py-2 text-sm bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium shadow">確定新增</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 香港六合彩官方波色定義 ---
+        const RED_BALLS = new Set([1, 2, 7, 8, 12, 13, 18, 19, 23, 24, 29, 30, 34, 35, 40, 45, 46]);
+        const BLUE_BALLS = new Set([3, 4, 9, 10, 14, 15, 20, 25, 26, 31, 36, 37, 41, 42, 47, 48]);
+        const GREEN_BALLS = new Set([5, 6, 11, 16, 17, 21, 22, 27, 28, 32, 33, 38, 39, 43, 44, 49]);
+
+        function getBallColor(num) {
+            if (RED_BALLS.has(num)) return 'red';
+            if (BLUE_BALLS.has(num)) return 'blue';
+            return 'green';
+        }
+
+        function getBallHtml(num, sizeClass = 'w-8 h-8 text-sm') {
+            const color = getBallColor(num);
+            const display = num.toString().padStart(2, '0');
+            return `<span class="ball ball-${color} ${sizeClass}">${display}</span>`;
+        }
+
+        // --- 2. 狀態管理與圖表實例 ---
+        let draws = []; // 格式: { id, period, numbers: [6個正碼], special: 特別號 }
+        let freqChartInstance = null;
+        let colorChartInstance = null;
+
+        // 統計快取
+        let currentStats = {
+            freq: {},
+            missing: {}
+        };
+
+        // --- 3. 模擬數據生成 ---
+        function generateOneRandomDraw(index) {
+            const pool = Array.from({ length: 49 }, (_, i) => i + 1);
+            // Fisher-Yates 洗牌演算法
+            for (let i = pool.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [pool[i], pool[j]] = [pool[j], pool[i]];
+            }
+            const numbers = pool.slice(0, 6).sort((a, b) => a - b);
+            const special = pool[6];
+            return {
+                id: Date.now() + Math.random(),
+                period: `模擬第 ${(index + 1).toString().padStart(3, '0')} 期`,
+                numbers,
+                special
+            };
+        }
+
+        function regenerateMockData(count = 50) {
+            draws = [];
+            for (let i = 0; i < count; i++) {
+                draws.push(generateOneRandomDraw(i));
+            }
+            // 最新期數排在最前 (陣列索引 0)
+            draws.reverse();
+            updateAll();
+        }
+
+        // --- 4. 核心數據分析與 UI 更新 ---
+        function updateAll() {
+            const totalDraws = draws.length;
+            const freq = {};
+            const missing = {};
+            let oddCount = 0, evenCount = 0;
+            let bigCount = 0, smallCount = 0;
+            let redCount = 0, blueCount = 0, greenCount = 0;
+
+            for (let i = 1; i <= 49; i++) {
+                freq[i] = 0;
+                missing[i] = totalDraws; // 預設遺漏期數為總期數
+            }
+
+            // 計算頻率與各屬性
+            draws.forEach((draw, drawIdx) => {
+                const allNums = [...draw.numbers, draw.special];
+                allNums.forEach(num => {
+                    freq[num]++;
+                    // 由於 draws[0] 是最新期數，第一次遇到該號碼的索引即為遺漏期數
+                    if (missing[num] === totalDraws) {
+                        missing[num] = drawIdx;
+                    }
+                    if (num % 2 === 0) evenCount++; else oddCount++;
+                    if (num >= 25) bigCount++; else smallCount++;
+                    const color = getBallColor(num);
+                    if (color === 'red') redCount++;
+                    else if (color === 'blue') blueCount++;
+                    else greenCount++;
+                });
+            });
+
+            currentStats = { freq, missing };
+
+            // 更新 KPI 卡片
+            document.getElementById('stat-total-draws').innerText = totalDraws;
+
+            if (totalDraws > 0) {
+                const sortedByFreq = Object.entries(freq).sort((a, b) => b[1] - a[1]);
+                const hotNum = parseInt(sortedByFreq[0][0]);
+                const hotCount = sortedByFreq[0][1];
+                document.getElementById('stat-hottest').innerHTML = `${getBallHtml(hotNum, 'w-8 h-8 text-xs')} <span class="text-xs font-bold text-slate-600">${hotCount}次</span>`;
+
+                const sortedByMissing = Object.entries(missing).sort((a, b) => b[1] - a[1]);
+                const coldNum = parseInt(sortedByMissing[0][0]);
+                const coldMiss = sortedByMissing[0][1];
+                document.getElementById('stat-coldest').innerHTML = `${getBallHtml(coldNum, 'w-8 h-8 text-xs')} <span class="text-xs font-bold text-slate-600">遺漏${coldMiss}期</span>`;
+
+                const totalBalls = oddCount + evenCount;
+                const oddPct = Math.round((oddCount / totalBalls) * 100);
+                const evenPct = 100 - oddPct;
+                document.getElementById('stat-oddeven').innerText = `${oddPct}% : ${evenPct}%`;
+
+                const bigPct = Math.round((bigCount / totalBalls) * 100);
+                const smallPct = 100 - bigPct;
+                document.getElementById('stat-bigsmall').innerText = `${bigPct}% : ${smallPct}%`;
+                document.getElementById('bar-big').style.width = `${bigPct}%`;
+                document.getElementById('bar-small').style.width = `${smallPct}%`;
+            } else {
+                document.getElementById('stat-hottest').innerHTML = '<span class="text-sm text-slate-400">無數據</span>';
+                document.getElementById('stat-coldest').innerHTML = '<span class="text-sm text-slate-400">無數據</span>';
+                document.getElementById('stat-oddeven').innerText = '-- : --';
+                document.getElementById('stat-bigsmall').innerText = '-- : --';
+            }
+
+            renderCharts(freq, [redCount, blueCount, greenCount]);
+            renderNumberGrid(freq, missing);
+            renderHistoryTable();
+        }
+
+        // --- 5. 渲染圖表 (Chart.js) ---
+        function renderCharts(freq, colorData) {
+            const labels = Array.from({ length: 49 }, (_, i) => i + 1);
+            const dataValues = labels.map(n => freq[n]);
+            const barColors = labels.map(n => {
+                const c = getBallColor(n);
+                if (c === 'red') return 'rgba(220, 38, 38, 0.8)';
+                if (c === 'blue') return 'rgba(37, 99, 235, 0.8)';
+                return 'rgba(22, 163, 74, 0.8)';
+            });
+
+            if (freqChartInstance) freqChartInstance.destroy();
+            const ctxFreq = document.getElementById('freqChart').getContext('2d');
+            freqChartInstance = new Chart(ctxFreq, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '開出次數',
+                        data: dataValues,
+                        backgroundColor: barColors,
+                        borderRadius: 3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                title: (items) => `號碼 ${items[0].label.padStart(2, '0')}`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+                        y: { beginAtZero: true, ticks: { stepSize: 1 } }
+                    }
+                }
+            });
+
+            if (colorChartInstance) colorChartInstance.destroy();
+            const ctxColor = document.getElementById('colorChart').getContext('2d');
+            colorChartInstance = new Chart(ctxColor, {
+                type: 'doughnut',
+                data: {
+                    labels: ['紅波', '藍波', '綠波'],
+                    datasets: [{
+                        data: colorData,
+                        backgroundColor: ['#dc2626', '#2563eb', '#16a34a'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 12 } } }
+                    },
+                    cutout: '62%'
+                }
+            });
+        }
+
+        // --- 6. 渲染 1-49 冷熱看板 ---
+        function renderNumberGrid(freq, missing) {
+            const grid = document.getElementById('number-grid');
+            let html = '';
+            const maxFreq = Math.max(...Object.values(freq), 1);
+
+            for (let i = 1; i <= 49; i++) {
+                const count = freq[i];
+                const miss = missing[i];
+                const ratio = count / maxFreq;
+                // 根據熱度給予微弱背景強調
+                let bgClass = 'bg-slate-50 border-slate-200';
+                if (ratio >= 0.8 && draws.length > 0) bgClass = 'bg-red-50/70 border-red-200';
+                else if (miss >= 12 && draws.length > 0) bgClass = 'bg-blue-50/70 border-blue-200';
+
+                html += `
+                    <div class="${bgClass} border rounded-xl p-2 flex flex-col items-center justify-center transition hover:shadow-md">
+                        ${getBallHtml(i, 'w-8 h-8 text-xs mb-1.5')}
+                        <div class="text-[11px] font-bold text-slate-700">開 ${count} 次</div>
+                        <div class="text-[10px] ${miss >= 10 ? 'text-blue-600 font-bold' : 'text-slate-400'}">遺漏 ${miss}</div>
+                    </div>
+                `;
+            }
+            grid.innerHTML = html;
+        }
+
+        // --- 7. 渲染歷史開獎表格 ---
+        function renderHistoryTable() {
+            const tbody = document.getElementById('history-tbody');
+            if (draws.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400">目前沒有任何開獎紀錄，請點擊右上角新增或重新模擬。</td></tr>`;
+                return;
+            }
+            let html = '';
+            draws.forEach((d, idx) => {
+                const sum = d.numbers.reduce((a, b) => a + b, 0) + d.special;
+                const ballsHtml = d.numbers.map(n => getBallHtml(n, 'w-7 h-7 text-xs')).join(' ');
+                html += `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-medium text-slate-700 whitespace-nowrap">${d.period}</td>
+                        <td class="py-3 px-4"><div class="flex flex-wrap gap-1.5">${ballsHtml}</div></td>
+                        <td class="py-3 px-4 text-center"><span class="inline-flex items-center gap-1"><span class="text-slate-300 font-bold">+</span>${getBallHtml(d.special, 'w-7 h-7 text-xs')}</span></td>
+                        <td class="py-3 px-4 text-right font-mono font-bold text-slate-600">${sum}</td>
+                        <td class="py-3 px-4 text-center">
+                            <button onclick="deleteDraw(${idx})" class="text-slate-400 hover:text-red-500 transition p-1" title="刪除此期">
+                                <i class="fas fa-times-circle"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+        }
+
+        function deleteDraw(index) {
+            draws.splice(index, 1);
+            updateAll();
+        }
+
+        function clearAllData() {
+            draws = [];
+            updateAll();
+        }
+
+        // --- 8. 智能選號生成器 ---
+        function generateNumbers(strategy) {
+            const container = document.getElementById('generated-balls');
+            const meta = document.getElementById('generated-meta');
+            let selected = [];
+
+            const sortedByFreq = Object.entries(currentStats.freq)
+                .map(([n, c]) => ({ num: parseInt(n), count: c }))
+                .sort((a, b) => b.count - a.count);
+
+            const sortedByMiss = Object.entries(currentStats.missing)
+                .map(([n, m]) => ({ num: parseInt(n), miss: m }))
+                .sort((a, b) => b.miss - a.miss);
+
+            function pickRandom(arr, count) {
+                const copy = [...arr];
+                const res = [];
+                while (res.length < count && copy.length > 0) {
+                    const idx = Math.floor(Math.random() * copy.length);
+                    res.push(copy.splice(idx, 1)[0]);
+                }
+                return res;
+            }
+
+            if (strategy === 'hot') {
+                // 從前 15 個最熱門號碼中隨機選 6 個
+                const pool = sortedByFreq.slice(0, 15).map(x => x.num);
+                selected = pickRandom(pool, 6);
+            } else if (strategy === 'cold') {
+                // 從前 15 個遺漏最久/最冷門號碼中隨機選 6 個
+                const pool = sortedByMiss.slice(0, 15).map(x => x.num);
+                selected = pickRandom(pool, 6);
+            } else if (strategy === 'balanced') {
+                // 3單3雙 且 3大3小
+                let attempts = 0;
+                while (attempts < 500) {
+                    const pool = Array.from({ length: 49 }, (_, i) => i + 1);
+                    const candidate = pickRandom(pool, 6);
+                    const odd = candidate.filter(n => n % 2 !== 0).length;
+                    const big = candidate.filter(n => n >= 25).length;
+                    if (odd === 3 && big === 3) {
+                        selected = candidate;
+                        break;
+                    }
+                    attempts++;
+                }
+                if (selected.length < 6) selected = pickRandom(Array.from({ length: 49 }, (_, i) => i + 1), 6);
+            } else {
+                // 完全隨機
+                selected = pickRandom(Array.from({ length: 49 }, (_, i) => i + 1), 6);
+            }
+
+            selected.sort((a, b) => a - b);
+
+            container.innerHTML = selected.map(n => getBallHtml(n, 'w-11 h-11 sm:w-12 sm:h-12 text-base sm:text-lg')).join('');
+
+            const odd = selected.filter(n => n % 2 !== 0).length;
+            const big = selected.filter(n => n >= 25).length;
+            const sum = selected.reduce((a, b) => a + b, 0);
+            const strategyNames = { hot: '熱門追擊', cold: '冷門反彈', balanced: '奇偶大小平衡', random: '完全隨機' };
+
+            meta.classList.remove('hidden');
+            meta.innerHTML = `
+                <span class="bg-white px-2.5 py-1 rounded border border-slate-200">策略：<strong>${strategyNames[strategy]}</strong></span>
+                <span class="bg-white px-2.5 py-1 rounded border border-slate-200">單雙比：<strong>${odd}:${6 - odd}</strong></span>
+                <span class="bg-white px-2.5 py-1 rounded border border-slate-200">大小比：<strong>${big}:${6 - big}</strong></span>
+                <span class="bg-white px-2.5 py-1 rounded border border-slate-200">總和值：<strong>${sum}</strong></span>
+            `;
+        }
+
+        // --- 9. 手動新增開獎彈窗邏輯 ---
+        function openAddModal() {
+            document.getElementById('modal-error').classList.add('hidden');
+            document.getElementById('add-modal').classList.remove('hidden');
+        }
+        function closeAddModal() {
+            document.getElementById('add-modal').classList.add('hidden');
+        }
+        function submitNewDraw() {
+            const periodInput = document.getElementById('input-period').value.trim();
+            const numsStr = document.getElementById('input-nums').value.trim();
+            const specialVal = parseInt(document.getElementById('input-special').value);
+            const errEl = document.getElementById('modal-error');
+
+            const nums = numsStr.split(/[\s,]+/).filter(Boolean).map(Number);
+
+            if (nums.length !== 6 || nums.some(n => isNaN(n) || n < 1 || n > 49)) {
+                errEl.innerText = '請輸入剛好 6 個介於 1 到 49 之間的有效的正碼數字。';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            if (new Set(nums).size !== 6) {
+                errEl.innerText = '正碼不可有重複數字。';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            if (isNaN(specialVal) || specialVal < 1 || specialVal > 49 || nums.includes(specialVal)) {
+                errEl.innerText = '特別號碼必須介於 1 到 49 之間，且不可與正碼重複。';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            draws.unshift({
+                id: Date.now(),
+                period: periodInput || `自訂第 ${draws.length + 1} 期`,
+                numbers: nums.sort((a, b) => a - b),
+                special: specialVal
+            });
+
+            document.getElementById('input-period').value = '';
+            document.getElementById('input-nums').value = '';
+            document.getElementById('input-special').value = '';
+            closeAddModal();
+            updateAll();
+        }
+
+        // 頁面載入後初始化 50 期模擬數據
+        window.onload = function() {
+            regenerateMockData(50);
+        };
+    </script>
+</body>
+</html>

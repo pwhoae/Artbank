@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BCI 專注力檢測實驗室</title>
+  <!-- 引入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 引入 Google Fonts (Inter & Noto Sans TC) -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- 引入 Three.js 用於 3D 大腦神經與電極演示 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+    }
+    /* 自定義滑桿樣式 */
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-sky-500 selection:text-white">
+  <!-- 頂部導航欄 -->
+  <header class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <!-- 腦波圖標 SVG -->
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3l2-6 4 12 3-8 2 2h4" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">BCI 專注力檢測實驗室</h1>
+          <p class="text-xs text-slate-400">EEG 腦波指標模擬 & Stroop 認知專注力測試</p>
+        </div>
+      </div>
+
+      <!-- 模式切換按鈕 -->
+      <div class="flex bg-slate-800/80 p-1 rounded-xl border border-slate-700/60">
+        <button id="tabStroop" class="px-4 py-2 rounded-lg text-sm font-medium transition-all bg-sky-500 text-white shadow-sm">
+          真實行為測試 (Stroop)
+        </button>
+        <button id="tabEEG" class="px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-300 hover:text-white">
+          3D 腦波與完全度演示
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+    <!-- 視圖 1: 真實行為專注力測試 (Stroop Test) -->
+    <section id="viewStroop" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- 左側：說明與狀態卡片 -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between shadow-xl">
+          <div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-sky-500/10 text-sky-400 border border-sky-500/20 mb-4">
+              前額葉執行控制測試
+            </span>
+            <h2 class="text-xl font-bold text-white mb-2">斯特魯普效應測試</h2>
+            <p class="text-sm text-slate-400 leading-relaxed mb-6">
+              請忽略文字的<strong class="text-slate-200">字面意思</strong>，快速選出該文字顯示的<strong class="text-sky-400">實際顏色</strong>。此任務會高度激活大腦前額葉皮層（Fp1/Fp2），是評估專注力與抗干擾能力的經典方法。
+            </p>
+
+            <!-- 數據面板 -->
+            <div class="grid grid-cols-2 gap-3 mb-6">
+              <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+                <p class="text-xs text-slate-400">剩餘時間</p>
+                <p id="stroopTimer" class="text-2xl font-bold text-white mt-1">30s</p>
+              </div>
+              <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+                <p class="text-xs text-slate-400">目前得分</p>
+                <p id="stroopScore" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
+              </div>
+              <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+                <p class="text-xs text-slate-400">平均反應時間</p>
+                <p id="stroopAvgRT" class="text-2xl font-bold text-sky-400 mt-1">--</p>
+              </div>
+              <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+                <p class="text-xs text-slate-400">正確率</p>
+                <p id="stroopAcc" class="text-2xl font-bold text-amber-400 mt-1">--</p>
+              </div>
+            </div>
+          </div>
+
+          <button id="btnStartStroop" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold shadow-lg shadow-sky-500/25 transition-all active:scale-[0.98]">
+            開始 30 秒專注力測試
+          </button>
+        </div>
+
+        <!-- 右側：互動測試區 -->
+        <div class="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-2xl p-6 sm:p-10 flex flex-col items-center justify-center min-h-[420px] relative shadow-xl overflow-hidden">
+          <!-- 狀態提示標籤 -->
+          <div id="stroopFeedback" class="absolute top-6 right-6 px-3 py-1 rounded-full text-xs font-semibold opacity-0 transition-opacity duration-200"></div>
+
+          <!-- 初始歡迎狀態 -->
+          <div id="stroopIdle" class="text-center max-w-md space-y-4">
+            <div class="w-20 h-20 mx-auto rounded-full bg-slate-800/80 border border-slate-700 flex items-center justify-center text-4xl">
+              🎯
+            </div>
+            <h3 class="text-2xl font-bold text-white">準備好了嗎？</h3>
+            <p class="text-sm text-slate-400">
+              點擊左側「開始 30 秒專注力測試」，測試過程中可使用滑鼠點擊或手機觸控下方的顏色按鈕。
+            </p>
+          </div>
+
+          <!-- 測試進行中狀態 -->
+          <div id="stroopActive" class="hidden w-full flex flex-col items-center">
+            <p class="text-sm text-slate-400 mb-4">請選擇這個字的「顏色」：</p>
+            <div id="stroopWord" class="text-6xl sm:text-7xl font-black tracking-widest mb-12 select-none transition-transform duration-150">
+              紅
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 w-full max-w-xl">
+              <button data-color="red" class="stroop-choice py-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-red-400 font-bold text-lg transition-all active:scale-95">
+                紅色
+              </button>
+              <button data-color="blue" class="stroop-choice py-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-400 font-bold text-lg transition-all active:scale-95">
+                藍色
+              </button>
+              <button data-color="green" class="stroop-choice py-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-400 font-bold text-lg transition-all active:scale-95">
+                綠色
+              </button>
+              <button data-color="yellow" class="stroop-choice py-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 font-bold text-lg transition-all active:scale-95">
+                黃色
+              </button>
+            </div>
+          </div>
+
+          <!-- 測試結果狀態 -->
+          <div id="stroopResult" class="hidden text-center max-w-md space-y-5">
+            <div class="inline-flex items-center justify-center w-24 h-24 rounded-full bg-gradient-to-br from-sky-500/20 to-indigo-500/20 border-2 border-sky-400/50">
+              <span id="finalFocusScore" class="text-3xl font-black text-sky-400">92</span>
+            </div>
+            <div>
+              <h3 class="text-2xl font-bold text-white" id="finalFocusTitle">高度專注狀態</h3>
+              <p class="text-sm text-slate-400 mt-2 leading-relaxed" id="finalFocusDesc">
+                您的反應迅速且抗干擾能力極佳，前額葉執行控制功能活躍。
+              </p>
+            </div>
+            <button id="btnRetryStroop" class="px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-medium transition-all">
+              再測一次
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 視圖 2: BCI 腦波指標模擬器 -->
+    <section id="viewEEG" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- 左側：頻段能量控制 -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 space-y-6 shadow-xl">
+          <div>
+            <h2 class="text-xl font-bold text-white mb-1">EEG 腦波頻段輸入模擬</h2>
+            <p class="text-xs text-slate-400">調整各頻段功率譜密度 (PSD)，即時觀察 BCI 專注力指標變化。</p>
+          </div>
+
+          <!-- 快速預設狀態按鈕 -->
+          <div class="flex flex-wrap gap-2">
+            <button class="eeg-preset px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition" data-theta="15" data-alpha="20" data-beta="85">
+              高度專注
+            </button>
+            <button class="eeg-preset px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/15 text-sky-400 border border-sky-500/30 hover:bg-sky-500/25 transition" data-theta="25" data-alpha="75" data-beta="30">
+              閉眼放鬆
+            </button>
+            <button class="eeg-preset px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:bg-amber-500/25 transition" data-theta="80" data-alpha="35" data-beta="18">
+              困倦走神
+            </button>
+          </div>
+
+          <!-- 滑桿群組 -->
+          <div class="space-y-5">
+            <div>
+              <div class="flex justify-between text-sm mb-1.5">
+                <span class="font-medium text-purple-400">θ 波 Theta (4-8 Hz)</span>
+                <span id="valTheta" class="text-slate-300 font-mono">20 μV²</span>
+              </div>
+              <input id="sliderTheta" type="range" min="5" max="100" value="20" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer">
+              <p class="text-[11px] text-slate-500 mt-1">代表困倦、發呆、潛意識活動</p>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-sm mb-1.5">
+                <span class="font-medium text-sky-400">α 波 Alpha (8-13 Hz)</span>
+                <span id="valAlpha" class="text-slate-300 font-mono">30 μV²</span>
+              </div>
+              <input id="sliderAlpha" type="range" min="5" max="100" value="30" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer">
+              <p class="text-[11px] text-slate-500 mt-1">代表清醒放鬆（專注時能量通常下降）</p>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-sm mb-1.5">
+                <span class="font-medium text-emerald-400">β 波 Beta (13-30 Hz)</span>
+                <span id="valBeta" class="text-slate-300 font-mono">70 μV²</span>
+              </div>
+              <input id="sliderBeta" type="range" min="5" max="100" value="70" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer">
+              <p class="text-[11px] text-slate-500 mt-1">代表警覺、積極思考、高度專注</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右側：即時波形畫布與指標儀表板 -->
+        <div class="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between gap-6 shadow-xl">
+          <!-- 指標卡片 -->
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+              <p class="text-xs text-slate-400">專注度評分</p>
+              <div class="flex items-end justify-between mt-1.5">
+                <span id="eegFocusScore" class="text-2xl font-black text-emerald-400">84</span>
+                <span id="eegFocusLabel" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">高度專注</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-800 rounded-full mt-2.5 overflow-hidden">
+                <div id="eegFocusBar" class="h-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all duration-300" style="width: 84%"></div>
+              </div>
+            </div>
+
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+              <p class="text-xs text-slate-400">專注完全度</p>
+              <div class="flex items-end justify-between mt-1.5">
+                <span id="eegCompleteness" class="text-2xl font-black text-indigo-400">89%</span>
+                <span id="eegCompLabel" class="text-[11px] text-indigo-300 font-medium">穩定</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-800 rounded-full mt-2.5 overflow-hidden">
+                <div id="eegCompBar" class="h-full bg-gradient-to-r from-indigo-500 to-sky-400 transition-all duration-300" style="width: 89%"></div>
+              </div>
+            </div>
+
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+              <p class="text-xs text-slate-400">TBR (θ / β)</p>
+              <p id="eegTBR" class="text-2xl font-bold text-white mt-1.5 font-mono">0.29</p>
+              <p class="text-[10px] text-slate-500 mt-1.5">越低越專注</p>
+            </div>
+
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+              <p class="text-xs text-slate-400">NASA 參與度</p>
+              <p id="eegEngagement" class="text-2xl font-bold text-sky-400 mt-1.5 font-mono">1.40</p>
+              <p class="text-[10px] text-slate-500 mt-1.5">β / (α + θ)</p>
+            </div>
+          </div>
+
+          <!-- 3D 大腦神經網絡與電極演示視窗 -->
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-slate-300">3D 大腦神經活躍度與電極演示（可拖曳旋轉視角）</span>
+              <span class="text-[11px] text-slate-500 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                Fp1 / Fp2 / Cz 即時渲染
+              </span>
+            </div>
+            <div id="brain3dContainer" class="w-full h-56 sm:h-64 bg-slate-950 rounded-xl border border-slate-800 overflow-hidden relative cursor-grab active:cursor-grabbing">
+              <div class="absolute bottom-2.5 left-3 z-10 text-[10px] text-slate-400 bg-slate-900/75 px-2.5 py-1 rounded-md border border-slate-700/60 pointer-events-none">
+                滑鼠拖曳 / 手指滑動旋轉 3D 大腦
+              </div>
+            </div>
+          </div>
+
+          <!-- 即時合成腦波 Canvas -->
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-slate-300">合成前額葉 (Fp1) 模擬腦電波形</span>
+              <span class="text-[11px] text-slate-500">即時頻段疊加</span>
+            </div>
+            <div class="w-full h-28 bg-slate-950 rounded-xl border border-slate-800 overflow-hidden relative">
+              <canvas id="eegCanvas" class="w-full h-full block"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================
+    // 1. 視圖切換邏輯
+    // =========================================================
+    const tabStroop = document.getElementById('tabStroop');
+    const tabEEG = document.getElementById('tabEEG');
+    const viewStroop = document.getElementById('viewStroop');
+    const viewEEG = document.getElementById('viewEEG');
+
+    tabStroop.addEventListener('click', () => {
+      viewStroop.classList.remove('hidden');
+      viewEEG.classList.add('hidden');
+      tabStroop.classList.add('bg-sky-500', 'text-white', 'shadow-sm');
+      tabStroop.classList.remove('text-slate-300');
+      tabEEG.classList.remove('bg-sky-500', 'text-white', 'shadow-sm');
+      tabEEG.classList.add('text-slate-300');
+    });
+
+    tabEEG.addEventListener('click', () => {
+      viewEEG.classList.remove('hidden');
+      viewStroop.classList.add('hidden');
+      tabEEG.classList.add('bg-sky-500', 'text-white', 'shadow-sm');
+      tabEEG.classList.remove('text-slate-300');
+      tabStroop.classList.remove('bg-sky-500', 'text-white', 'shadow-sm');
+      tabStroop.classList.add('text-slate-300');
+      resizeCanvas();
+    });
+
+    // =========================================================
+    // 2. Stroop 專注力測試邏輯
+    // =========================================================
+    const colorDefs = [
+      { key: 'red', label: '紅', hex: '#f87171' },
+      { key: 'blue', label: '藍', hex: '#38bdf8' },
+      { key: 'green', label: '綠', hex: '#34d399' },
+      { key: 'yellow', label: '黃', hex: '#fbbf24' }
+    ];
+
+    let stroopTimerId = null;
+    let timeLeft = 30;
+    let score = 0;
+    let totalAttempts = 0;
+    let currentTargetColor = null;
+    let questionStartTime = 0;
+    let reactionTimes = [];
+
+    const elTimer = document.getElementById('stroopTimer');
+    const elScore = document.getElementById('stroopScore');
+    const elAvgRT = document.getElementById('stroopAvgRT');
+    const elAcc = document.getElementById('stroopAcc');
+    const elWord = document.getElementById('stroopWord');
+    const elFeedback = document.getElementById('stroopFeedback');
+
+    const elIdle = document.getElementById('stroopIdle');
+    const elActive = document.getElementById('stroopActive');
+    const elResult = document.getElementById('stroopResult');
+    const btnStart = document.getElementById('btnStartStroop');
+    const btnRetry = document.getElementById('btnRetryStroop');
+
+    function startStroopTest() {
+      // 重置狀態
+      timeLeft = 30;
+      score = 0;
+      totalAttempts = 0;
+      reactionTimes = [];
+
+      elTimer.textContent = `${timeLeft}s`;
+      elScore.textContent = score;
+      elAvgRT.textContent = '--';
+      elAcc.textContent = '--';
+
+      elIdle.classList.add('hidden');
+      elResult.classList.add('hidden');
+      elActive.classList.remove('hidden');
+      btnStart.disabled = true;
+      btnStart.classList.add('opacity-50', 'cursor-not-allowed');
+
+      nextQuestion();
+
+      if (stroopTimerId) clearInterval(stroopTimerId);
+      stroopTimerId = setInterval(() => {
+        timeLeft--;
+        elTimer.textContent = `${timeLeft}s`;
+        if (timeLeft <= 0) {
+          finishStroopTest();
+        }
+      }, 1000);
+    }
+
+    function nextQuestion() {
+      // 隨機選取字面意義與實際顯示顏色（高機率不一致以增加干擾）
+      const wordObj = colorDefs[Math.floor(Math.random() * colorDefs.length)];
+      let colorObj = colorDefs[Math.floor(Math.random() * colorDefs.length)];
+      if (Math.random() < 0.75 && colorObj.key === wordObj.key) {
+        const others = colorDefs.filter(c => c.key !== wordObj.key);
+        colorObj = others[Math.floor(Math.random() * others.length)];
+      }
+
+      currentTargetColor = colorObj.key;
+      elWord.textContent = wordObj.label;
+      elWord.style.color = colorObj.hex;
+      elWord.style.transform = 'scale(1.08)';
+      setTimeout(() => { elWord.style.transform = 'scale(1)'; }, 100);
+      questionStartTime = performance.now();
+    }
+
+    function showFeedback(isCorrect) {
+      elFeedback.textContent = isCorrect ? '✓ 正確' : '✗ 錯誤';
+      elFeedback.className = `absolute top-6 right-6 px-3 py-1 rounded-full text-xs font-semibold transition-opacity duration-200 opacity-100 ${
+        isCorrect ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
+      }`;
+      setTimeout(() => {
+        elFeedback.classList.remove('opacity-100');
+        elFeedback.classList.add('opacity-0');
+      }, 450);
+    }
+
+    document.querySelectorAll('.stroop-choice').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (timeLeft <= 0 || !currentTargetColor) return;
+        const chosen = btn.getAttribute('data-color');
+        const rt = Math.round(performance.now() - questionStartTime);
+        totalAttempts++;
+
+        if (chosen === currentTargetColor) {
+          score++;
+          reactionTimes.push(rt);
+          showFeedback(true);
+        } else {
+          showFeedback(false);
+        }
+
+        elScore.textContent = score;
+        const acc = Math.round((score / totalAttempts) * 100);
+        elAcc.textContent = `${acc}%`;
+        if (reactionTimes.length > 0) {
+          const avg = Math.round(reactionTimes.reduce((a, b) => a + b, 0) / reactionTimes.length);
+          elAvgRT.textContent = `${avg}ms`;
+        }
+
+        nextQuestion();
+      });
+    });
+
+    function finishStroopTest() {
+      clearInterval(stroopTimerId);
+      elActive.classList.add('hidden');
+      elResult.classList.remove('hidden');
+      btnStart.disabled = false;
+      btnStart.classList.remove('opacity-50', 'cursor-not-allowed');
+
+      // 綜合計算專注度分數 (0 - 100)
+      const accRatio = totalAttempts > 0 ? score / totalAttempts : 0;
+      const avgRT = reactionTimes.length > 0
+        ? reactionTimes.reduce((a, b) => a + b, 0) / reactionTimes.length
+        : 2000;
+      const speedScore = Math.max(0, Math.min(100, 100 - (avgRT - 450) / 12));
+      const finalScore = Math.round(accRatio * 60 + (speedScore / 100) * 40);
+
+      document.getElementById('finalFocusScore').textContent = finalScore;
+      const titleEl = document.getElementById('finalFocusTitle');
+      const descEl = document.getElementById('finalFocusDesc');
+
+      if (finalScore >= 85) {
+        titleEl.textContent = '極致專注狀態';
+        descEl.textContent = '您的反應速度與正確率都非常出色，大腦執行控制與抗干擾能力處於巔峰！';
+      } else if (finalScore >= 65) {
+        titleEl.textContent = '良好專注狀態';
+        descEl.textContent = '您能夠穩定地抑制字面干擾，專注力表現良好，適合進行深度學習或工作。';
+      } else {
+        titleEl.textContent = '專注力稍有分散';
+        descEl.textContent = '可能出現輕微疲勞或分心，建議稍微深呼吸放鬆 1 分鐘後再重新測試。';
+      }
+    }
+
+    btnStart.addEventListener('click', startStroopTest);
+    btnRetry.addEventListener('click', startStroopTest);
+
+    // =========================================================
+    // 3. BCI 腦波指標模擬與 Canvas 繪製邏輯
+    // =========================================================
+    const sliderTheta = document.getElementById('sliderTheta');
+    const sliderAlpha = document.getElementById('sliderAlpha');
+    const sliderBeta = document.getElementById('sliderBeta');
+
+    const valTheta = document.getElementById('valTheta');
+    const valAlpha = document.getElementById('valAlpha');
+    const valBeta = document.getElementById('valBeta');
+
+    const eegFocusScore = document.getElementById('eegFocusScore');
+    const eegFocusLabel = document.getElementById('eegFocusLabel');
+    const eegFocusBar = document.getElementById('eegFocusBar');
+    const eegCompleteness = document.getElementById('eegCompleteness');
+    const eegCompLabel = document.getElementById('eegCompLabel');
+    const eegCompBar = document.getElementById('eegCompBar');
+    const eegTBR = document.getElementById('eegTBR');
+    const eegEngagement = document.getElementById('eegEngagement');
+
+    let currentFocusRatio = 0.84;
+
+    function updateEEGMetrics() {
+      const theta = Number(sliderTheta.value);
+      const alpha = Number(sliderAlpha.value);
+      const beta = Number(sliderBeta.value);
+
+      valTheta.textContent = `${theta} μV²`;
+      valAlpha.textContent = `${alpha} μV²`;
+      valBeta.textContent = `${beta} μV²`;
+
+      // TBR = Theta / Beta
+      const tbr = theta / beta;
+      // NASA Engagement Index = Beta / (Alpha + Theta)
+      const engagement = beta / (alpha + theta);
+
+      eegTBR.textContent = tbr.toFixed(2);
+      eegEngagement.textContent = engagement.toFixed(2);
+
+      // 使用 Sigmoid 映射為 0 - 100 的直覺專注度分數
+      const rawScore = 100 / (1 + Math.exp(-2.1 * (engagement - 0.75)));
+      const focusScore = Math.max(0, Math.min(100, Math.round(rawScore)));
+      currentFocusRatio = focusScore / 100;
+
+      // 計算專注完全度 (綜合 Beta 強度與低干擾穩定度)
+      const noiseFactor = (theta + alpha * 0.4) / 140;
+      const completeness = Math.max(5, Math.min(100, Math.round(focusScore * 0.75 + (1 - Math.min(1, noiseFactor)) * 25)));
+      eegCompleteness.textContent = `${completeness}%`;
+      eegCompBar.style.width = `${completeness}%`;
+      eegCompLabel.textContent = completeness >= 80 ? '極佳' : completeness >= 55 ? '穩定' : '波動';
+
+      eegFocusScore.textContent = focusScore;
+      eegFocusBar.style.width = `${focusScore}%`;
+
+      if (focusScore >= 70) {
+        eegFocusLabel.textContent = '高度專注';
+        eegFocusLabel.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400';
+        eegFocusScore.className = 'text-3xl font-black text-emerald-400';
+      } else if (focusScore >= 40) {
+        eegFocusLabel.textContent = '放鬆 / 一般';
+        eegFocusLabel.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-400';
+        eegFocusScore.className = 'text-3xl font-black text-sky-400';
+      } else {
+        eegFocusLabel.textContent = '困倦 / 走神';
+        eegFocusLabel.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-400';
+        eegFocusScore.className = 'text-3xl font-black text-amber-400';
+      }
+    }
+
+    [sliderTheta, sliderAlpha, sliderBeta].forEach(el => {
+      el.addEventListener('input', updateEEGMetrics);
+    });
+
+    document.querySelectorAll('.eeg-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sliderTheta.value = btn.getAttribute('data-theta');
+        sliderAlpha.value = btn.getAttribute('data-alpha');
+        sliderBeta.value = btn.getAttribute('data-beta');
+        updateEEGMetrics();
+      });
+    });
+
+    // 響應式 Canvas 動畫
+    const canvas = document.getElementById('eegCanvas');
+    const ctx = canvas.getContext('2d');
+    let phase = 0;
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width || 600;
+      canvas.height = rect.height || 120;
+      resize3D();
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    function drawEEG() {
+      const w = canvas.width;
+      const h = canvas.height;
+      if (w === 0 || h === 0) {
+        requestAnimationFrame(drawEEG);
+        return;
+      }
+
+      ctx.clearRect(0, 0, w, h);
+
+      // 背景格線
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y < h; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // 取得目前滑桿權重
+      const thetaAmp = Number(sliderTheta.value) / 100;
+      const alphaAmp = Number(sliderAlpha.value) / 100;
+      const betaAmp = Number(sliderBeta.value) / 100;
+
+      // 繪製合成波形
+      ctx.beginPath();
+      ctx.lineWidth = 2.5;
+      const gradient = ctx.createLinearGradient(0, 0, w, 0);
+      gradient.addColorStop(0, '#38bdf8');
+      gradient.addColorStop(0.5, '#34d399');
+      gradient.addColorStop(1, '#818cf8');
+      ctx.strokeStyle = gradient;
+
+      const midY = h / 2;
+      for (let x = 0; x < w; x++) {
+        const t = x * 0.02 + phase;
+        // 模擬三個頻段疊加 (低頻 Theta + 中頻 Alpha + 高頻 Beta)
+        const yTheta = Math.sin(t * 2.5) * thetaAmp * (h * 0.22);
+        const yAlpha = Math.sin(t * 5.2 + 1.2) * alphaAmp * (h * 0.16);
+        const yBeta = Math.sin(t * 13.0 + 0.5) * betaAmp * (h * 0.10);
+        const y = midY + yTheta + yAlpha + yBeta;
+
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      phase += 0.04;
+      requestAnimationFrame(drawEEG);
+    }
+
+    // =========================================================
+    // 4. Three.js 3D 大腦神經網絡與電極演示
+    // =========================================================
+    const brainContainer = document.getElementById('brain3dContainer');
+    let scene, camera, renderer, brainGroup, coreMesh, particleMat, ringMesh;
+    let isDragging = false;
+    let prevPointer = { x: 0, y: 0 };
+
+    function init3DBrain() {
+      if (!brainContainer || typeof THREE === 'undefined') return;
+      scene = new THREE.Scene();
+
+      const w = brainContainer.clientWidth || 600;
+      const h = brainContainer.clientHeight || 240;
+      camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 100);
+      camera.position.z = 5.2;
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      brainContainer.appendChild(renderer.domElement);
+
+      brainGroup = new THREE.Group();
+      scene.add(brainGroup);
+
+      // 建立半透明線框大腦輪廓（雙半球模擬）
+      const geoL = new THREE.IcosahedronGeometry(1.15, 2);
+      geoL.scale(0.82, 1.0, 1.18);
+      geoL.translate(-0.55, 0, 0);
+
+      const geoR = new THREE.IcosahedronGeometry(1.15, 2);
+      geoR.scale(0.82, 1.0, 1.18);
+      geoR.translate(0.55, 0, 0);
+
+      const wireMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.22
+      });
+      brainGroup.add(new THREE.Mesh(geoL, wireMat));
+      brainGroup.add(new THREE.Mesh(geoR, wireMat));
+
+      // 核心發光球體（代表專注度能量核心）
+      const coreGeo = new THREE.SphereGeometry(0.52, 24, 24);
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.45
+      });
+      coreMesh = new THREE.Mesh(coreGeo, coreMat);
+      brainGroup.add(coreMesh);
+
+      // 專注完全度外環
+      const ringGeo = new THREE.TorusGeometry(2.05, 0.035, 16, 80);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x818cf8,
+        transparent: true,
+        opacity: 0.6
+      });
+      ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.rotation.x = Math.PI / 2.4;
+      brainGroup.add(ringMesh);
+
+      // 神經元放電粒子點雲
+      const count = 160;
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const r = 0.8 + Math.random() * 0.7;
+        positions[i * 3] = r * Math.sin(phi) * Math.cos(theta) * 1.15;
+        positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta) * 0.9;
+        positions[i * 3 + 2] = r * Math.cos(phi) * 1.1;
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      particleMat = new THREE.PointsMaterial({
+        color: 0x34d399,
+        size: 0.075,
+        transparent: true,
+        opacity: 0.85
+      });
+      brainGroup.add(new THREE.Points(pGeo, particleMat));
+
+      // 標記 Fp1, Fp2, Cz 電極節點
+      const elecGeo = new THREE.SphereGeometry(0.11, 16, 16);
+      const elecMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+      const coords = [
+        [-0.55, 0.55, 1.15], // Fp1
+        [0.55, 0.55, 1.15],  // Fp2
+        [0, 1.18, 0]         // Cz
+      ];
+      coords.forEach(([x, y, z]) => {
+        const m = new THREE.Mesh(elecGeo, elecMat);
+        m.position.set(x, y, z);
+        brainGroup.add(m);
+      });
+
+      // 滑鼠與觸控拖曳旋轉事件
+      const onDown = (x, y) => {
+        isDragging = true;
+        prevPointer = { x, y };
+      };
+      const onMove = (x, y) => {
+        if (!isDragging || !brainGroup) return;
+        brainGroup.rotation.y += (x - prevPointer.x) * 0.008;
+        brainGroup.rotation.x += (y - prevPointer.y) * 0.008;
+        prevPointer = { x, y };
+      };
+      const onUp = () => { isDragging = false; };
+
+      brainContainer.addEventListener('mousedown', e => onDown(e.clientX, e.clientY));
+      window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+      window.addEventListener('mouseup', onUp);
+
+      brainContainer.addEventListener('touchstart', e => {
+        if (e.touches.length) onDown(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+      brainContainer.addEventListener('touchmove', e => {
+        if (e.touches.length) onMove(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+      brainContainer.addEventListener('touchend', onUp);
+
+      animate3DBrain();
+    }
+
+    function resize3D() {
+      if (!renderer || !camera || !brainContainer) return;
+      const w = brainContainer.clientWidth;
+      const h = brainContainer.clientHeight;
+      if (w === 0 || h === 0) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    function animate3DBrain() {
+      requestAnimationFrame(animate3DBrain);
+      if (!renderer || !scene || !camera) return;
+
+      const t = performance.now() * 0.002;
+      if (!isDragging && brainGroup) {
+        brainGroup.rotation.y += 0.004 + currentFocusRatio * 0.006;
+      }
+      if (coreMesh) {
+        const pulse = 0.9 + Math.sin(t * (2 + currentFocusRatio * 4)) * (0.08 + currentFocusRatio * 0.12);
+        coreMesh.scale.set(pulse, pulse, pulse);
+        coreMesh.material.color.setHex(currentFocusRatio >= 0.7 ? 0x34d399 : currentFocusRatio >= 0.4 ? 0x38bdf8 : 0xfbbf24);
+      }
+      if (particleMat) {
+        particleMat.color.setHex(currentFocusRatio >= 0.7 ? 0x34d399 : currentFocusRatio >= 0.4 ? 0x38bdf8 : 0xf59e0b);
+      }
+      if (ringMesh) {
+        ringMesh.rotation.z -= 0.005 + currentFocusRatio * 0.01;
+      }
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      updateEEGMetrics();
+      init3DBrain();
+      resizeCanvas();
+      drawEEG();
+    };
+  </script>
+</body>
+</html>
