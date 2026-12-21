@@ -1,6 +1,45 @@
 ```
 你是一位專業的前端工程師，請用可長期維護的標準建立項目（AGENTS.md）。推廣功能三天試用>測試
 ```
+
+```如何驗證「真需求」？小紅書內容自動化與人設拆解,營運專家設定 SOP```
+### 運營自己
+```
+找到擅長的事=>學習不斷[反思、總結經驗(找到願意付費的人)、解決當下的問題]，而不是反覆複製別人的動作。**
+量化目標設定在自己能掌控的過程上 每次重複「只修正一個問題」
+允許自己犯錯+反思
+怎麼想出有效的問題 底層代碼
+獨立思考的內核始終是「思想主權」：你相信什麼、判斷什麼、去做什麼，最終的決定權在你自己，對了歸你，錯了也歸你。  
+```
+
+<details><summary>運營自己可思考</summary>
+步驟 1：列出價值觀關鍵詞:① 尊敬的人/喜歡的角色及欣賞之處；② 小時候與青春期影響最深的經歷；③ 對社會的哪些現狀感到不滿；④ 身邊人認為你在人生中比較看重什麼；⑤ 給別人建議時最想說與最不想說的是什麼。至少收集 15 個關鍵詞。  
+步驟 2：歸納分組
+步驟 3：從「以他人為中心」轉為「以自我為中心」
+步驟 4：確立優先順序
+步驟 5：確定工作目的
+</details>
+<img src="https://github.com/pwhoae/Artbank/blob/main/GPT%E7%94%9F%E6%88%90/%E8%99%BD%E7%84%B6%E6%98%A8%E5%A4%A9(yesterday)%E5%92%8C%E4%BB%8A%E5%A4%A9(today)%E9%83%BD%E6%98%AF%E5%9C%9F%E5%A0%86%2C%E4%BD%86%E8%87%B3%E5%B0%91%E6%98%8E%E5%A4%A9(tomorrow)%E5%8F%AF%E4%BB%A5%E5%8F%98%E6%88%90%E4%B8%80%E6%9D%A1%E5%9C%9F%E9%A9%AC%E8%B7%AF.png" "></img>
+
+### 運營別人
+```
+一、 用戶運營:用戶畫分（用戶畫像）一句話總結：誰有病。  
+二、 產品運營：把產品的價值交付到用戶手中 一句話總結：我有藥。  
+三、 內容運營：用內容讓用戶認識你、相信你、選擇你 一句話總結：我很好。
+四、 活動運營：用活動在短時間內集中引爆用戶行動 一句話總結：快來買。  
+視角切換測試：將「70% 成功率」重新解釋為「30% 失敗率」後，人們立刻改變主意，變得不喜歡該手術。
+```
+<hr>
+
+|死守筆記容易讓思維停留在當初的淺層水平|真正掌握技術的人更多是純興趣驅動與手動實作|
+|--|--|
+|[回到底部](#readme) <a id="readme_begin"></a>|<a href="https://github.com/pwhoae/Artbank/blob/main/godot/godot_note.md">Godot 筆記</a>|
+|<a href="https://github.com/pwhoae/Artbank/tree/main/godot/shader/_%E5%8F%AF%E7%94%A8shader">Shader庫</a>|<a href="https://github.com/pwhoae/Artbank/blob/main/godot/%E5%A0%B4%E6%99%AF%E8%A3%9D%E9%A3%BE/readme.md"> GLB/GLTF</a>|
+|寫故事用九宮圖|生動表情包|
+|<a href="https://github.com/pwhoae/Artbank/blob/main/GPT%E7%94%9F%E6%88%90/pixai.readme">pixai 筆記</a>|<a href="https://github.com/pwhoae/Artbank/tree/main/godot/%E5%A0%B4%E6%99%AF%E8%A3%9D%E9%A3%BE/_%E9%9D%88%E6%84%9F">_靈感</a>|
+ 
+<hr>
+
 ### 策划一个{var} demo
 ```
 帮我策划一个{var} demo，同时需要你帮我把{var}所需的美术素材以AI Prompt形式输出来给我，最后输出markdown {default var=""}
