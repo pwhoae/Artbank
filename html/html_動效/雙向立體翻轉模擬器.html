@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E3D 雙向立體翻轉模擬器</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Google Fonts: Inter & Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 載入 gif.js 用於瀏覽器端直接生成 GIF 動畫 -->
+    <script src="https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #090d16;
+            color: #e2e8f0;
+            overflow-x: hidden;
+        }
+
+        /* 3D 舞台透視設定 */
+        .stage-perspective {
+            perspective: 1400px;
+        }
+
+        .grid-3d {
+            transform-style: preserve-3d;
+            transition: transform 0.2s ease-out;
+        }
+
+        /* 單個翻轉方塊容器 */
+        .tile-wrapper {
+            position: relative;
+            transform-style: preserve-3d;
+        }
+
+        .tile {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            will-change: transform;
+        }
+
+        /* 方塊六面共用樣式 */
+        .face {
+            position: absolute;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+
+        .face-front, .face-back {
+            width: 100%;
+            height: 100%;
+            background-size: cover;
+            background-repeat: no-repeat;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        /* 側邊厚度面 (模擬 E3D 擠出體積) */
+        .face-side {
+            background: linear-gradient(135deg, #334155 0%, #1e293b 50%, #0f172a 100%);
+            border: 1px solid rgba(148, 163, 184, 0.15);
+            backface-visibility: visible;
+            -webkit-backface-visibility: visible;
+        }
+
+        /* 自訂滑桿樣式 */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: #1e293b;
+            height: 6px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+            transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        input[type=range]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 頂部標題列 -->
+    <header class="border-b border-slate-800/80 bg-slate-900/70 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-wide text-white">E3D 雙向立體翻轉模擬器</h1>
+                    <p class="text-xs text-slate-400">AE教程 Plus 版互動預覽 • 雙面材質 • 擠出厚度 • 互補雙向翻轉</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button id="btnPlay" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 active:scale-95 text-slate-950 font-semibold text-sm flex items-center gap-2 transition shadow-lg shadow-sky-500/25">
+                    <svg id="playIcon" class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/>
+                    </svg>
+                    <span id="playText">播放動畫</span>
+                </button>
+                <button id="btnExportGif" class="px-3.5 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-95 text-slate-950 font-semibold text-sm flex items-center gap-1.5 transition shadow-lg shadow-amber-500/20">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    <span>生成 GIF</span>
+                </button>
+                <button id="btnReset" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium transition border border-slate-700">
+                    重置視角
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主體工作區 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- 左側/上方：3D 預覽舞台 -->
+        <section class="lg:col-span-8 flex flex-col gap-3">
+            <div class="relative rounded-2xl border border-slate-800 bg-[radial-gradient(ellipse_at_center,_#172033_0%,_#090d16_75%)] p-4 sm:p-8 flex items-center justify-center min-h-[320px] sm:min-h-[460px] overflow-hidden select-none shadow-2xl" id="stageContainer">
+                <!-- 背景微格網裝飾 -->
+                <div class="absolute inset-0 opacity-20 pointer-events-none" style="background-image: linear-gradient(to right, #334155 1px, transparent 1px), linear-gradient(to bottom, #334155 1px, transparent 1px); background-size: 36px 36px;"></div>
+
+                <!-- 提示角標 -->
+                <div class="absolute top-3 left-3 flex flex-wrap items-center gap-2 z-10 pointer-events-none">
+                    <span class="px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-700/80 text-[11px] text-slate-300 backdrop-blur">
+                        拖曳畫面旋轉視角 (查看厚度)
+                    </span>
+                    <span id="modeBadge" class="px-2.5 py-1 rounded-full bg-sky-500/20 border border-sky-500/40 text-[11px] text-sky-300 font-medium backdrop-blur">
+                        Plus 雙向互補模式
+                    </span>
+                </div>
+
+                <div class="absolute bottom-3 right-3 z-10 flex items-center gap-2 text-[11px] text-slate-400 pointer-events-none bg-slate-900/70 px-2.5 py-1 rounded-full border border-slate-800">
+                    <span class="inline-block w-2 h-2 rounded-full bg-sky-400"></span> Model_01 (X軸上下翻)
+                    <span class="inline-block w-2 h-2 rounded-full bg-amber-400 ml-2"></span> Model_02 (Y軸左右翻)
+                </div>
+
+                <!-- 3D 翻轉網格容器 -->
+                <div class="stage-perspective w-full flex items-center justify-center">
+                    <div id="grid3d" class="grid-3d relative" style="width: 100%; max-width: 672px; aspect-ratio: 16 / 9;">
+                        <!-- JavaScript 動態生成方塊 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 底部：動畫引擎時間軸 (對應 E3D Animation Engine) -->
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 flex flex-col gap-2">
+                <div class="flex items-center justify-between text-xs sm:text-sm">
+                    <div class="flex items-center gap-2">
+                        <span class="font-semibold text-sky-400">動畫引擎 (Animation Engine)</span>
+                        <span class="text-slate-400 hidden sm:inline">— 拖曳預覽翻轉過程</span>
+                    </div>
+                    <span id="progressVal" class="font-mono text-sky-300 font-semibold">0%</span>
+                </div>
+                <input id="progressSlider" type="range" min="0" max="100" step="0.2" value="0" class="w-full">
+                <div class="flex justify-between text-[11px] text-slate-500 font-mono">
+                    <span>0% (組 1：A面 正面)</span>
+                    <span>50% (立體厚度展示)</span>
+                    <span>100% (組 2：B面 背面)</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 右側/下方：參數「更改」控制面板 -->
+        <aside class="lg:col-span-4 rounded-2xl border border-slate-800 bg-slate-900/80 backdrop-blur p-5 flex flex-col gap-5 shadow-xl">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                    <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
+                    </svg>
+                    E3D 參數更改面板
+                </h2>
+                <button id="btnHighlight" class="text-[11px] px-2.5 py-1 rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+                    高亮分組
+                </button>
+            </div>
+
+            <!-- 1. 翻轉模式選擇 -->
+            <div class="flex flex-col gap-2">
+                <label class="text-xs font-medium text-slate-300">翻轉模式（對應基礎版 / Plus 進階版）</label>
+                <div class="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    <button data-mode="x" class="mode-btn py-1.5 px-2 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white">
+                        單向 X (上下)
+                    </button>
+                    <button data-mode="y" class="mode-btn py-1.5 px-2 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white">
+                        單向 Y (左右)
+                    </button>
+                    <button data-mode="dual" class="mode-btn py-1.5 px-2 rounded-lg text-xs font-semibold transition bg-sky-500 text-slate-950 shadow">
+                        Plus 雙向
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 網格陣列數量 (Array) -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex justify-between text-xs">
+                        <span class="text-slate-300">列數 (Cols)</span>
+                        <span id="colsVal" class="font-mono text-sky-400">7</span>
+                    </div>
+                    <input id="colsSlider" type="range" min="2" max="10" step="1" value="7" class="w-full">
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex justify-between text-xs">
+                        <span class="text-slate-300">行數 (Rows)</span>
+                        <span id="rowsVal" class="font-mono text-sky-400">4</span>
+                    </div>
+                    <input id="rowsSlider" type="range" min="2" max="8" step="1" value="4" class="w-full">
+                </div>
+            </div>
+
+            <!-- 3. 擠出厚度 / Z偏移 -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex justify-between text-xs">
+                    <span class="text-slate-300">方塊厚度 (Extrude / Z偏移)</span>
+                    <span id="thicknessVal" class="font-mono text-sky-400">14 px</span>
+                </div>
+                <input id="thicknessSlider" type="range" min="0" max="40" step="1" value="14" class="w-full">
+            </div>
+
+            <!-- 4. 隨機性 (Randomness) -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex justify-between text-xs">
+                    <span class="text-slate-300">動畫隨機性 (Randomness)</span>
+                    <span id="randomVal" class="font-mono text-sky-400">65%</span>
+                </div>
+                <input id="randomSlider" type="range" min="0" max="90" step="1" value="65" class="w-full">
+            </div>
+
+            <!-- 5. 網格間隙 -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex justify-between text-xs">
+                    <span class="text-slate-300">方塊間隙 (Gap)</span>
+                    <span id="gapVal" class="font-mono text-sky-400">2 px</span>
+                </div>
+                <input id="gapSlider" type="range" min="0" max="10" step="1" value="2" class="w-full">
+            </div>
+
+            <!-- 6. 隨機種子（重新分配 Model_01 / Model_02） -->
+            <div class="flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                <div>
+                    <div class="text-xs font-medium text-slate-200">互補分配隨機種子</div>
+                    <div class="text-[11px] text-slate-500">Seed: <span id="seedVal" class="font-mono text-sky-400">42</span></div>
+                </div>
+                <button id="btnSeed" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+                    隨機重新分配
+                </button>
+            </div>
+
+            <!-- 7. 自訂正反面貼圖 (A / B圖) -->
+            <div class="flex flex-col gap-2 border-t border-slate-800 pt-4">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-slate-300">自訂貼圖 (Custom Texture Maps)</span>
+                    <button id="btnResetImgs" class="text-[11px] text-slate-400 hover:text-sky-400 transition">
+                        恢復預設圖
+                    </button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="cursor-pointer rounded-lg border border-dashed border-slate-700 hover:border-sky-500/70 bg-slate-950/60 p-2.5 text-center transition">
+                        <input id="uploadA" type="file" accept="image/*" class="hidden">
+                        <span class="block text-xs font-medium text-sky-400">更換 A 面 (正面)</span>
+                        <span id="labelA" class="block text-[10px] text-slate-500 mt-0.5 truncate">預設：01</span>
+                    </label>
+                    <label class="cursor-pointer rounded-lg border border-dashed border-slate-700 hover:border-amber-500/70 bg-slate-950/60 p-2.5 text-center transition">
+                        <input id="uploadB" type="file" accept="image/*" class="hidden">
+                        <span class="block text-xs font-medium text-amber-400">更換 B 面 (背面)</span>
+                        <span id="labelB" class="block text-[10px] text-slate-500 mt-0.5 truncate">預設：03</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 8. GIF 動畫匯出進度提示 (預設隱藏) -->
+            <div id="gifStatusBox" class="hidden flex-col gap-2 bg-slate-950 border border-amber-500/40 rounded-xl p-3">
+                <div class="flex items-center justify-between text-xs">
+                    <span id="gifStatusText" class="text-amber-300 font-medium">正在渲染 GIF 影格...</span>
+                    <span id="gifProgressText" class="font-mono text-amber-400">0%</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div id="gifProgressBar" class="h-full bg-gradient-to-r from-amber-500 to-orange-400 transition-all duration-150" style="width: 0%;"></div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <script>
+        // --- 內建 SVG Data URI 預設海報 (無外部依賴，保證離線清晰) ---
+        const DEFAULT_IMG_A = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+                <defs>
+                    <linearGradient id="bgA" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#041527"/>
+                        <stop offset="50%" stop-color="#0a2e52"/>
+                        <stop offset="100%" stop-color="#020b14"/>
+                    </linearGradient>
+                    <radialGradient id="glowA" cx="50%" cy="45%" r="45%">
+                        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.55"/>
+                        <stop offset="60%" stop-color="#0284c7" stop-opacity="0.12"/>
+                        <stop offset="100%" stop-color="#020617" stop-opacity="0"/>
+                    </radialGradient>
+                </defs>
+                <rect width="1600" height="900" fill="url(#bgA)"/>
+                <rect width="1600" height="900" fill="url(#glowA)"/>
+                <circle cx="800" cy="450" r="320" fill="none" stroke="#38bdf8" stroke-opacity="0.25" stroke-width="2" stroke-dasharray="14 10"/>
+                <circle cx="800" cy="450" r="240" fill="none" stroke="#7dd3fc" stroke-opacity="0.35" stroke-width="1.5"/>
+                <line x1="180" y1="450" x2="1420" y2="450" stroke="#38bdf8" stroke-opacity="0.2" stroke-width="1"/>
+                <text x="800" y="340" text-anchor="middle" fill="#7dd3fc" font-family="sans-serif" font-size="38" letter-spacing="18" font-weight="600">THE WANDERING EARTH</text>
+                <text x="800" y="510" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="148" letter-spacing="12" font-weight="800">TEST</text>
+                <rect x="640" y="575" width="320" height="6" rx="3" fill="#38bdf8"/>
+                <text x="800" y="650" text-anchor="middle" fill="#bae6fd" font-family="monospace" font-size="34" letter-spacing="8">FRONT SIDE • GROUP A</text>
+            </svg>
+        `);
+
+        const DEFAULT_IMG_B = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+                <defs>
+                    <linearGradient id="bgB" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#1c0d07"/>
+                        <stop offset="50%" stop-color="#431407"/>
+                        <stop offset="100%" stop-color="#0f0704"/>
+                    </linearGradient>
+                    <radialGradient id="glowB" cx="50%" cy="45%" r="48%">
+                        <stop offset="0%" stop-color="#fb923c" stop-opacity="0.5"/>
+                        <stop offset="55%" stop-color="#ea580c" stop-opacity="0.15"/>
+                        <stop offset="100%" stop-color="#090402" stop-opacity="0"/>
+                    </radialGradient>
+                </defs>
+                <rect width="1600" height="900" fill="url(#bgB)"/>
+                <rect width="1600" height="900" fill="url(#glowB)"/>
+                <polygon points="800,120 1120,680 480,680" fill="none" stroke="#fb923c" stroke-opacity="0.25" stroke-width="3"/>
+                <circle cx="800" cy="450" r="300" fill="none" stroke="#fdba74" stroke-opacity="0.2" stroke-width="2"/>
+                <text x="800" y="330" text-anchor="middle" fill="#fdba74" font-family="sans-serif" font-size="38" letter-spacing="18" font-weight="600">PLUS EDITION • 3D FLIP</text>
+                <text x="800" y="510" text-anchor="middle" fill="#fff7ed" font-family="sans-serif" font-size="148" letter-spacing="12" font-weight="800"> 3</text>
+                <rect x="640" y="575" width="320" height="6" rx="3" fill="#f97316"/>
+                <text x="800" y="650" text-anchor="middle" fill="#fed7aa" font-family="monospace" font-size="34" letter-spacing="8">BACK SIDE • GROUP B</text>
+            </svg>
+        `);
+
+        // --- 狀態管理 ---
+        const state = {
+            cols: 7,
+            rows: 4,
+            thickness: 14,
+            gap: 2,
+            randomness: 0.65,
+            progress: 0, // 0 ~ 1
+            mode: 'dual', // 'x', 'y', 'dual'
+            seed: 42,
+            highlightGroups: false,
+            imgA: DEFAULT_IMG_A,
+            imgB: DEFAULT_IMG_B,
+            isPlaying: false,
+            playDirection: 1,
+            rotX: -8,
+            rotY: 12
+        };
+
+        let tilesData = [];
+        let animFrameId = null;
+
+        // DOM 元素
+        const grid3d = document.getElementById('grid3d');
+        const stageContainer = document.getElementById('stageContainer');
+        const progressSlider = document.getElementById('progressSlider');
+        const progressVal = document.getElementById('progressVal');
+        const colsSlider = document.getElementById('colsSlider');
+        const colsVal = document.getElementById('colsVal');
+        const rowsSlider = document.getElementById('rowsSlider');
+        const rowsVal = document.getElementById('rowsVal');
+        const thicknessSlider = document.getElementById('thicknessSlider');
+        const thicknessVal = document.getElementById('thicknessVal');
+        const randomSlider = document.getElementById('randomSlider');
+        const randomVal = document.getElementById('randomVal');
+        const gapSlider = document.getElementById('gapSlider');
+        const gapVal = document.getElementById('gapVal');
+        const seedVal = document.getElementById('seedVal');
+        const modeBadge = document.getElementById('modeBadge');
+        const btnPlay = document.getElementById('btnPlay');
+        const playText = document.getElementById('playText');
+        const playIcon = document.getElementById('playIcon');
+        const btnReset = document.getElementById('btnReset');
+        const btnSeed = document.getElementById('btnSeed');
+        const btnHighlight = document.getElementById('btnHighlight');
+
+        // 偽隨機數生成器 (確保相同 seed 分配一致)
+        function createRng(seed) {
+            let s = seed % 2147483647;
+            if (s <= 0) s += 2147483646;
+            return () => {
+                s = (s * 16807) % 2147483647;
+                return (s - 1) / 2147483646;
+            };
+        }
+
+        // 緩動函數 (模擬 AE 曲線緩衝)
+        function easeInOutCubic(t) {
+            return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        }
+
+        // 建立 3D 網格方塊
+        function buildGrid() {
+            grid3d.innerHTML = '';
+            tilesData = [];
+            const rng = createRng(state.seed);
+
+            grid3d.style.display = 'grid';
+            grid3d.style.gridTemplateColumns = `repeat(${state.cols}, 1fr)`;
+            grid3d.style.gridTemplateRows = `repeat(${state.rows}, 1fr)`;
+            grid3d.style.gap = `${state.gap}px`;
+
+            const rect = grid3d.getBoundingClientRect();
+            const tileW = rect.width ? (rect.width - (state.cols - 1) * state.gap) / state.cols : 94;
+            const tileH = rect.height ? (rect.height - (state.rows - 1) * state.gap) / state.rows : 94;
+
+            for (let r = 0; r < state.rows; r++) {
+                for (let c = 0; c < state.cols; c++) {
+                    const axis = rng() > 0.5 ? 'x' : 'y'; // Model_01 (X) vs Model_02 (Y)
+                    const delay = rng(); // 0 ~ 1 隨機延遲
+
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'tile-wrapper';
+
+                    const tile = document.createElement('div');
+                    tile.className = 'tile';
+
+                    const bgPosX = state.cols > 1 ? (c / (state.cols - 1)) * 100 : 50;
+                    const bgPosY = state.rows > 1 ? (r / (state.rows - 1)) * 100 : 50;
+                    const bgSize = `${state.cols * 100}% ${state.rows * 100}%`;
+
+                    // 正面 (A面)
+                    const front = document.createElement('div');
+                    front.className = 'face face-front';
+                    front.style.backgroundImage = `url("${state.imgA}")`;
+                    front.style.backgroundSize = bgSize;
+                    front.style.backgroundPosition = `${bgPosX}% ${bgPosY}%`;
+
+                    // 背面 (B面)
+                    const back = document.createElement('div');
+                    back.className = 'face face-back';
+                    back.style.backgroundImage = `url("${state.imgB}")`;
+                    back.style.backgroundSize = bgSize;
+                    back.style.backgroundPosition = `${bgPosX}% ${bgPosY}%`;
+
+                    // 4 個側邊 (模擬立體擠出厚度)
+                    const top = document.createElement('div');
+                    top.className = 'face face-side';
+                    const bottom = document.createElement('div');
+                    bottom.className = 'face face-side';
+                    const left = document.createElement('div');
+                    left.className = 'face face-side';
+                    const right = document.createElement('div');
+                    right.className = 'face face-side';
+
+                    tile.appendChild(front);
+                    tile.appendChild(back);
+                    tile.appendChild(top);
+                    tile.appendChild(bottom);
+                    tile.appendChild(left);
+                    tile.appendChild(right);
+                    wrapper.appendChild(tile);
+                    grid3d.appendChild(wrapper);
+
+                    tilesData.push({
+                        el: tile,
+                        front,
+                        back,
+                        top,
+                        bottom,
+                        left,
+                        right,
+                        axis,
+                        delay,
+                        row: r,
+                        col: c
+                    });
+                }
+            }
+
+            updateGeometry();
+            updateHighlight();
+            updateAnimation();
+        }
+
+        // 更新方塊幾何厚度與各面 Z 偏移
+        function updateGeometry() {
+            const d = state.thickness;
+            const halfD = d / 2;
+
+            tilesData.forEach(item => {
+                const w = item.el.offsetWidth || 90;
+                const h = item.el.offsetHeight || 90;
+
+                item.front.style.transform = `translateZ(${halfD}px)`;
+
+                const effectiveAxis = state.mode === 'dual' ? item.axis : state.mode;
+                if (effectiveAxis === 'x') {
+                    item.back.style.transform = `rotateX(180deg) translateZ(${halfD}px)`;
+                } else {
+                    item.back.style.transform = `rotateY(180deg) translateZ(${halfD}px)`;
+                }
+
+                // 側邊尺寸與空間位置
+                const showSide = d > 0 ? 'block' : 'none';
+                item.top.style.display = showSide;
+                item.bottom.style.display = showSide;
+                item.left.style.display = showSide;
+                item.right.style.display = showSide;
+
+                if (d > 0) {
+                    item.top.style.width = `${w}px`;
+                    item.top.style.height = `${d}px`;
+                    item.top.style.transform = `translateY(${-halfD}px) rotateX(90deg)`;
+
+                    item.bottom.style.width = `${w}px`;
+                    item.bottom.style.height = `${d}px`;
+                    item.bottom.style.transform = `translateY(${h - halfD}px) rotateX(-90deg)`;
+
+                    item.left.style.width = `${d}px`;
+                    item.left.style.height = `${h}px`;
+                    item.left.style.transform = `translateX(${-halfD}px) rotateY(-90deg)`;
+
+                    item.right.style.width = `${d}px`;
+                    item.right.style.height = `${h}px`;
+                    item.right.style.transform = `translateX(${w - halfD}px) rotateY(90deg)`;
+                }
+            });
+        }
+
+        // 高亮顯示 Model_01 (X軸) 與 Model_02 (Y軸) 分組
+        function updateHighlight() {
+            tilesData.forEach(item => {
+                if (state.highlightGroups && state.mode === 'dual') {
+                    const color = item.axis === 'x' ? 'rgba(56, 189, 248, 0.9)' : 'rgba(251, 191, 36, 0.9)';
+                    item.front.style.boxShadow = `inset 0 0 0 3px ${color}`;
+                    item.back.style.boxShadow = `inset 0 0 0 3px ${color}`;
+                } else {
+                    item.front.style.boxShadow = 'none';
+                    item.back.style.boxShadow = 'none';
+                }
+            });
+        }
+
+        // 更新翻轉動畫角度
+        function updateAnimation() {
+            const p = state.progress;
+            const spread = state.randomness; // 0 ~ 0.9
+            const duration = 1 - spread;
+
+            tilesData.forEach(item => {
+                const start = item.delay * spread;
+                let localP = (p - start) / (duration > 0.001 ? duration : 0.001);
+                localP = Math.max(0, Math.min(1, localP));
+                const eased = easeInOutCubic(localP);
+                const angle = eased * 180;
+
+                const effectiveAxis = state.mode === 'dual' ? item.axis : state.mode;
+                if (effectiveAxis === 'x') {
+                    item.el.style.transform = `rotateX(${angle}deg)`;
+                } else {
+                    item.el.style.transform = `rotateY(${angle}deg)`;
+                }
+            });
+
+            progressSlider.value = (p * 100).toFixed(1);
+            progressVal.textContent = `${Math.round(p * 100)}%`;
+        }
+
+        // 更新舞台視角旋轉
+        function updateStageTransform() {
+            grid3d.style.transform = `rotateX(${state.rotX}deg) rotateY(${state.rotY}deg)`;
+        }
+
+        // 播放 / 暫停迴圈
+        function tick() {
+            if (!state.isPlaying) return;
+            state.progress += 0.008 * state.playDirection;
+
+            if (state.progress >= 1) {
+                state.progress = 1;
+                stopPlay();
+            } else if (state.progress <= 0) {
+                state.progress = 0;
+                stopPlay();
+            }
+            updateAnimation();
+            if (state.isPlaying) {
+                animFrameId = requestAnimationFrame(tick);
+            }
+        }
+
+        function startPlay() {
+            if (state.progress >= 0.999) {
+                state.playDirection = -1;
+            } else if (state.progress <= 0.001) {
+                state.playDirection = 1;
+            } else {
+                state.playDirection = 1;
+            }
+            state.isPlaying = true;
+            playText.textContent = '暫停播放';
+            playIcon.innerHTML = '<path fill-rule="evenodd" d="M5.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75A.75.75 0 007.25 3h-1.5zM12.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75a.75.75 0 00-.75-.75h-1.5z" clip-rule="evenodd"/>';
+            animFrameId = requestAnimationFrame(tick);
+        }
+
+        function stopPlay() {
+            state.isPlaying = false;
+            cancelAnimationFrame(animFrameId);
+            playText.textContent = '播放動畫';
+            playIcon.innerHTML = '<path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/>';
+        }
+
+        // --- 事件綁定 ---
+        btnPlay.addEventListener('click', () => {
+            if (state.isPlaying) stopPlay();
+            else startPlay();
+        });
+
+        btnReset.addEventListener('click', () => {
+            state.rotX = -8;
+            state.rotY = 12;
+            updateStageTransform();
+        });
+
+        progressSlider.addEventListener('input', (e) => {
+            if (state.isPlaying) stopPlay();
+            state.progress = parseFloat(e.target.value) / 100;
+            updateAnimation();
+        });
+
+        colsSlider.addEventListener('input', (e) => {
+            state.cols = parseInt(e.target.value, 10);
+            colsVal.textContent = state.cols;
+            buildGrid();
+        });
+
+        rowsSlider.addEventListener('input', (e) => {
+            state.rows = parseInt(e.target.value, 10);
+            rowsVal.textContent = state.rows;
+            buildGrid();
+        });
+
+        thicknessSlider.addEventListener('input', (e) => {
+            state.thickness = parseInt(e.target.value, 10);
+            thicknessVal.textContent = `${state.thickness} px`;
+            updateGeometry();
+        });
+
+        randomSlider.addEventListener('input', (e) => {
+            state.randomness = parseInt(e.target.value, 10) / 100;
+            randomVal.textContent = `${e.target.value}%`;
+            updateAnimation();
+        });
+
+        gapSlider.addEventListener('input', (e) => {
+            state.gap = parseInt(e.target.value, 10);
+            gapVal.textContent = `${state.gap} px`;
+            grid3d.style.gap = `${state.gap}px`;
+            updateGeometry();
+        });
+
+        btnSeed.addEventListener('click', () => {
+            state.seed = Math.floor(Math.random() * 9999) + 1;
+            seedVal.textContent = state.seed;
+            buildGrid();
+        });
+
+        btnHighlight.addEventListener('click', () => {
+            state.highlightGroups = !state.highlightGroups;
+            btnHighlight.classList.toggle('bg-sky-500/20', state.highlightGroups);
+            btnHighlight.classList.toggle('border-sky-500/50', state.highlightGroups);
+            btnHighlight.classList.toggle('text-sky-300', state.highlightGroups);
+            updateHighlight();
+        });
+
+        // 切換模式按鈕
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.mode-btn').forEach(b => {
+                    b.className = 'mode-btn py-1.5 px-2 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white';
+                });
+                btn.className = 'mode-btn py-1.5 px-2 rounded-lg text-xs font-semibold transition bg-sky-500 text-slate-950 shadow';
+
+                state.mode = btn.dataset.mode;
+                const badgeText = {
+                    x: '基礎版：單向 X 軸 (上下)',
+                    y: '基礎版：單向 Y 軸 (左右)',
+                    dual: 'Plus 雙向互補模式'
+                };
+                modeBadge.textContent = badgeText[state.mode];
+                updateGeometry();
+                updateHighlight();
+                updateAnimation();
+            });
+        });
+
+        // 上傳圖片預覽 (A/B圖)
+        function handleImageUpload(inputEl, targetKey, labelId) {
+            inputEl.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    state[targetKey] = ev.target.result;
+                    const lbl = document.getElementById(labelId);
+                    if (lbl) lbl.textContent = file.name;
+                    buildGrid();
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+        handleImageUpload(document.getElementById('uploadA'), 'imgA', 'labelA');
+        handleImageUpload(document.getElementById('uploadB'), 'imgB', 'labelB');
+
+        // 恢復預設 A/B 圖片
+        document.getElementById('btnResetImgs').addEventListener('click', () => {
+            state.imgA = DEFAULT_IMG_A;
+            state.imgB = DEFAULT_IMG_B;
+            document.getElementById('uploadA').value = '';
+            document.getElementById('uploadB').value = '';
+            document.getElementById('labelA').textContent = '預設： 01';
+            document.getElementById('labelB').textContent = '預設： 03';
+            buildGrid();
+        });
+
+        // --- GIF 動畫生成引擎 (Canvas 2D 3D 透視模擬 + gif.js) ---
+        const btnExportGif = document.getElementById('btnExportGif');
+        const gifStatusBox = document.getElementById('gifStatusBox');
+        const gifStatusText = document.getElementById('gifStatusText');
+        const gifProgressText = document.getElementById('gifProgressText');
+        const gifProgressBar = document.getElementById('gifProgressBar');
+
+        // 輔助函數：載入圖片為 HTMLImageElement
+        function loadImage(src) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => resolve(img);
+                img.onerror = reject;
+                img.src = src;
+            });
+        }
+
+        // 將單一影格繪製到離屏 Canvas (模擬當前參數與 3D 翻轉角度)
+        function renderFrameToCanvas(ctx, width, height, imgA, imgB, progress) {
+            // 背景漸層
+            const bgGrad = ctx.createRadialGradient(width / 2, height / 2, 40, width / 2, height / 2, width * 0.65);
+            bgGrad.addColorStop(0, '#172033');
+            bgGrad.addColorStop(1, '#090d16');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            const gridW = width * 0.86;
+            const gridH = gridW * (9 / 16);
+            const startX = (width - gridW) / 2;
+            const startY = (height - gridH) / 2;
+            const gap = Math.max(1, state.gap * (width / 672));
+            const tileW = (gridW - (state.cols - 1) * gap) / state.cols;
+            const tileH = (gridH - (state.rows - 1) * gap) / state.rows;
+            const spread = state.randomness;
+            const duration = 1 - spread;
+            const thickFactor = state.thickness * 0.45;
+
+            const srcTileWA = imgA.width / state.cols;
+            const srcTileHA = imgA.height / state.rows;
+            const srcTileWB = imgB.width / state.cols;
+            const srcTileHB = imgB.height / state.rows;
+
+            tilesData.forEach(item => {
+                const start = item.delay * spread;
+                let localP = (progress - start) / (duration > 0.001 ? duration : 0.001);
+                localP = Math.max(0, Math.min(1, localP));
+                const eased = easeInOutCubic(localP);
+                const angleRad = eased * Math.PI; // 0 ~ 180°
+                const cosA = Math.cos(angleRad);
+                const sinA = Math.sin(angleRad);
+
+                const effectiveAxis = state.mode === 'dual' ? item.axis : state.mode;
+                const cx = startX + item.col * (tileW + gap) + tileW / 2;
+                const cy = startY + item.row * (tileH + gap) + tileH / 2;
+                const showBack = cosA < 0;
+                const scaleFactor = Math.max(0.02, Math.abs(cosA));
+
+                ctx.save();
+                ctx.translate(cx, cy);
+
+                // 側邊厚度模擬 (當方塊轉到側面時顯示)
+                const sideDepth = Math.abs(sinA) * thickFactor;
+                if (sideDepth > 0.8) {
+                    ctx.fillStyle = '#334155';
+                    if (effectiveAxis === 'x') {
+                        const drawH = tileH * scaleFactor;
+                        ctx.fillRect(-tileW / 2, -drawH / 2 - sideDepth / 2, tileW, drawH + sideDepth);
+                    } else {
+                        const drawW = tileW * scaleFactor;
+                        ctx.fillRect(-drawW / 2 - sideDepth / 2, -tileH / 2, drawW + sideDepth, tileH);
+                    }
+                }
+
+                // 貼圖面縮放翻轉
+                if (effectiveAxis === 'x') {
+                    ctx.scale(1, scaleFactor);
+                } else {
+                    ctx.scale(scaleFactor, 1);
+                }
+
+                if (!showBack) {
+                    ctx.drawImage(
+                        imgA,
+                        item.col * srcTileWA, item.row * srcTileHA, srcTileWA, srcTileHA,
+                        -tileW / 2, -tileH / 2, tileW, tileH
+                    );
+                } else {
+                    ctx.drawImage(
+                        imgB,
+                        item.col * srcTileWB, item.row * srcTileHB, srcTileWB, srcTileHB,
+                        -tileW / 2, -tileH / 2, tileW, tileH
+                    );
+                }
+
+                // 立體陰影明暗變化
+                const shadeAlpha = (1 - scaleFactor) * 0.48;
+                if (shadeAlpha > 0.01) {
+                    ctx.fillStyle = `rgba(0, 0, 0, ${shadeAlpha})`;
+                    ctx.fillRect(-tileW / 2, -tileH / 2, tileW, tileH);
+                }
+
+                // 高亮分組框線
+                if (state.highlightGroups && state.mode === 'dual') {
+                    ctx.strokeStyle = item.axis === 'x' ? 'rgba(56, 189, 248, 0.9)' : 'rgba(251, 191, 36, 0.9)';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(-tileW / 2 + 1, -tileH / 2 + 1, tileW - 2, tileH - 2);
+                }
+
+                ctx.restore();
+            });
+        }
+
+        // 取得可用的 gif.worker.js Blob URL (避免跨網域 CORS 問題)
+        async function getGifWorkerUrl() {
+            const resp = await fetch('https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.worker.js');
+            const workerCode = await resp.text();
+            const blob = new Blob([workerCode], { type: 'application/javascript' });
+            return URL.createObjectURL(blob);
+        }
+
+        btnExportGif.addEventListener('click', async () => {
+            if (btnExportGif.disabled) return;
+            if (typeof GIF === 'undefined') {
+                gifStatusBox.classList.remove('hidden');
+                gifStatusBox.classList.add('flex');
+                gifStatusText.textContent = '無法載入 gif.js，請檢查網路連線';
+                return;
+            }
+
+            btnExportGif.disabled = true;
+            btnExportGif.classList.add('opacity-60', 'cursor-not-allowed');
+            gifStatusBox.classList.remove('hidden');
+            gifStatusBox.classList.add('flex');
+            gifStatusText.textContent = '準備圖片與編碼器...';
+            gifProgressText.textContent = '0%';
+            gifProgressBar.style.width = '0%';
+
+            try {
+                const [imgA, imgB, workerUrl] = await Promise.all([
+                    loadImage(state.imgA),
+                    loadImage(state.imgB),
+                    getGifWorkerUrl()
+                ]);
+
+                const width = 640;
+                const height = 360;
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+
+                const gif = new GIF({
+                    workers: 2,
+                    quality: 10,
+                    width,
+                    height,
+                    workerScript: workerUrl
+                });
+
+                // 產生往返循環影格：A面停留 -> 翻轉至B面 -> B面停留 -> 翻回A面
+                const steps = [];
+                for (let i = 0; i < 4; i++) steps.push({ p: 0, delay: 120 });
+                for (let i = 1; i <= 18; i++) steps.push({ p: i / 18, delay: 55 });
+                for (let i = 0; i < 5; i++) steps.push({ p: 1, delay: 120 });
+                for (let i = 17; i >= 1; i--) steps.push({ p: i / 18, delay: 55 });
+
+                gifStatusText.textContent = '正在繪製翻轉影格...';
+                for (let i = 0; i < steps.length; i++) {
+                    renderFrameToCanvas(ctx, width, height, imgA, imgB, steps[i].p);
+                    gif.addFrame(ctx, { copy: true, delay: steps[i].delay });
+                    const pct = Math.round(((i + 1) / steps.length) * 45);
+                    gifProgressText.textContent = `${pct}%`;
+                    gifProgressBar.style.width = `${pct}%`;
+                }
+
+                gifStatusText.textContent = '正在編碼 GIF 動畫...';
+                gif.on('progress', (p) => {
+                    const pct = 45 + Math.round(p * 55);
+                    gifProgressText.textContent = `${pct}%`;
+                    gifProgressBar.style.width = `${pct}%`;
+                });
+
+                gif.on('finished', (blob) => {
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `wandering_earth_3_flip_${state.cols}x${state.rows}.gif`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    setTimeout(() => URL.revokeObjectURL(url), 5000);
+                    URL.revokeObjectURL(workerUrl);
+
+                    gifStatusText.textContent = 'GIF 已生成並開始下載！';
+                    gifProgressText.textContent = '100%';
+                    gifProgressBar.style.width = '100%';
+                    btnExportGif.disabled = false;
+                    btnExportGif.classList.remove('opacity-60', 'cursor-not-allowed');
+                });
+
+                gif.render();
+            } catch (err) {
+                console.error(err);
+                gifStatusText.textContent = '生成失敗，請確認圖片格式或重試';
+                btnExportGif.disabled = false;
+                btnExportGif.classList.remove('opacity-60', 'cursor-not-allowed');
+            }
+        });
+
+        // 滑鼠 / 觸控拖曳旋轉視角 (查看側邊厚度)
+        let isDragging = false;
+        let startX = 0, startY = 0;
+        let startRotX = 0, startRotY = 0;
+
+        function onDragStart(clientX, clientY) {
+            isDragging = true;
+            startX = clientX;
+            startY = clientY;
+            startRotX = state.rotX;
+            startRotY = state.rotY;
+        }
+
+        function onDragMove(clientX, clientY) {
+            if (!isDragging) return;
+            const dx = clientX - startX;
+            const dy = clientY - startY;
+            state.rotY = Math.max(-65, Math.min(65, startRotY + dx * 0.28));
+            state.rotX = Math.max(-55, Math.min(55, startRotX - dy * 0.28));
+            updateStageTransform();
+        }
+
+        function onDragEnd() {
+            isDragging = false;
+        }
+
+        stageContainer.addEventListener('mousedown', (e) => onDragStart(e.clientX, e.clientY));
+        window.addEventListener('mousemove', (e) => onDragMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', onDragEnd);
+
+        stageContainer.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) onDragStart(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        window.addEventListener('touchmove', (e) => {
+            if (isDragging && e.touches.length === 1) onDragMove(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        window.addEventListener('touchend', onDragEnd);
+
+        // 視窗縮放時重新計算側邊幾何尺寸
+        window.addEventListener('resize', () => {
+            updateGeometry();
+        });
+
+        // 初始化
+        window.onload = () => {
+            updateStageTransform();
+            buildGrid();
+        };
+    </script>
+</body>
+</html>
