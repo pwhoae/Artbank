@@ -1,10 +1,10 @@
 ---
 title: "靠AI什么都会了，大学还有必要去上课吗？"
-source: "https://www.bilibili.com/video/BV1TdU4z8EJZ/?spm_id_from=333.1245.0.0&vd_source=c5356ec482436267ffff4778b99f4003"
+source: "https://www.bilibili.com/video/BV1TdU4z8EJZ/?spm_id_from=333.1245.0.0"
 author:
   - "[[就叫老张好了]]"
 published: 2026-12-18
-created: 2026-12-22
+created: 2026-12-23
 description: "前段时间我观察到一个现象，因为AI的影响，有些学校里的同学已经不怎么去上课了，有些大学的老师更是不知道怎么讲课了，那在AI讲课更清晰，AI写论文更厉害的情况下，之后的大学到底应该怎么读，课到底应该怎么上，这是我比较好奇的事情。"
 tags:
   - "clippings"
