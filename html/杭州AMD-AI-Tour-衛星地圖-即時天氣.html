@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>杭州 AMD AI Tour｜衛星路線地圖 · 即時天氣</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --bg:#070e15; --glass:rgba(9,17,26,.78); --glass2:rgba(13,24,36,.72);
+  --line:rgba(150,190,225,.16); --line2:rgba(150,190,225,.28);
+  --ink:#eef4fa; --ink2:#a9bbcd; --ink3:#72879d;
+  --gold:#e9b24b; --coral:#e85d5f; --cyan:#62b8f5;
+  --d1:#3aa0ea; --d2:#9a7ee6; --d3:#2fb894; --d4:#f0954a; --d5:#e56aa2;
+  --shadow:0 18px 50px rgba(0,0,0,.55);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",system-ui,sans-serif;
+  background:var(--bg);color:var(--ink);overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+.app{display:flex;flex-direction:column;height:100vh}
+
+/* ============ header ============ */
+header{height:62px;flex:none;display:flex;align-items:center;gap:16px;padding:0 20px;
+  background:linear-gradient(100deg,#08121c 0%,#0d2033 55%,#10293f 100%);
+  border-bottom:1px solid rgba(150,195,235,.14);position:relative;z-index:9}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.mark{width:36px;height:36px;border-radius:11px;background:linear-gradient(145deg,#3aa7ea,#155d99);
+  display:grid;place-items:center;flex:none;box-shadow:0 6px 18px rgba(23,110,180,.45),inset 0 1px 0 rgba(255,255,255,.35)}
+.mark svg{width:20px;height:20px}
+h1{font-size:16px;font-weight:700;letter-spacing:.4px;white-space:nowrap}
+.sub{font-size:9.5px;color:#7ea3c6;margin-top:2px;letter-spacing:1.2px}
+.hsp{flex:1}
+.clock{font-size:10px;color:#9fb9d3;text-align:right;line-height:1.45;white-space:nowrap}
+.clock b{display:block;font-size:15px;color:#fff;font-weight:600;letter-spacing:.6px;font-variant-numeric:tabular-nums}
+.wxchip{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.06);border:1px solid rgba(150,195,235,.2);
+  border-radius:999px;padding:6px 14px 6px 9px;white-space:nowrap;backdrop-filter:blur(8px);transition:.2s}
+.wxchip:hover{background:rgba(255,255,255,.1)}
+.wxchip .ic{width:22px;height:22px;display:grid;place-items:center}
+.wxchip .ic svg{width:22px;height:22px}
+.wxchip b{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.wxchip span{font-size:11px;color:#b9cee2}
+.live{display:inline-flex;align-items:center;gap:5px;font-size:9px;color:#7fd6b0;letter-spacing:.6px;font-weight:600}
+.live i{width:6px;height:6px;border-radius:50%;background:#3fd39a;box-shadow:0 0 0 0 rgba(63,211,154,.6);animation:pulse 2.2s infinite}
+.live.off{color:#e0a35a}.live.off i{background:#e0a35a;animation:none;box-shadow:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(63,211,154,.55)}70%{box-shadow:0 0 0 7px rgba(63,211,154,0)}100%{box-shadow:0 0 0 0 rgba(63,211,154,0)}}
+
+/* ============ layout ============ */
+.main{flex:1;display:flex;min-height:0}
+aside{width:318px;flex:none;background:linear-gradient(180deg,#0b1621 0%,#0a141d 100%);
+  border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;z-index:7}
+.scroll{overflow-y:auto;flex:1;padding:15px 14px 18px;scrollbar-width:thin;scrollbar-color:#263c52 transparent}
+.scroll::-webkit-scrollbar{width:6px}.scroll::-webkit-scrollbar-thumb{background:#263c52;border-radius:99px}
+.sect{font-size:9px;font-weight:800;letter-spacing:1.8px;color:var(--ink3);margin:2px 0 9px;display:flex;align-items:center;gap:8px}
+.sect:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+.sect:not(:first-child){margin-top:19px}
+.statrow{display:flex;gap:7px;margin-bottom:12px}
+.stat{flex:1;background:linear-gradient(160deg,rgba(255,255,255,.055),rgba(255,255,255,.02));border:1px solid var(--line);
+  border-radius:11px;padding:9px 10px}
+.stat b{display:block;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.stat small{font-size:8.5px;color:var(--ink3);letter-spacing:.3px}
+.stat.blue b{color:#6cc0f7}.stat.gold b{color:var(--gold)}
+
+/* detail */
+.detail{border:1px solid var(--line);border-radius:13px;padding:13px;
+  background:linear-gradient(160deg,rgba(26,48,68,.65),rgba(14,26,38,.65))}
+.detail .top{display:flex;align-items:center;gap:10px}
+.num{width:30px;height:30px;border-radius:9px;color:#06101a;font-weight:800;font-size:13px;display:grid;place-items:center;flex:none;
+  box-shadow:0 4px 10px rgba(0,0,0,.35)}
+.detail h3{font-size:13.5px;font-weight:700;line-height:1.35}
+.detail .en{font-size:9.5px;color:var(--ink3);margin-top:2px;letter-spacing:.2px}
+.tag{display:inline-block;font-size:9.5px;padding:2px 8px;border-radius:99px;margin-top:9px;font-weight:600;border:1px solid}
+.detail .meta{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.detail .meta span{font-size:9px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.05);border-radius:5px;padding:3px 7px;color:var(--ink2)}
+.detail p{font-size:10.5px;color:var(--ink2);line-height:1.75;margin-top:9px}
+.detail .addr{font-size:9.5px;color:var(--ink3);margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);line-height:1.6}
+.detail .dist{margin-top:9px;display:flex;gap:5px;flex-wrap:wrap}
+.detail .dist span{font-size:9.5px;background:rgba(98,184,245,.12);border:1px solid rgba(98,184,245,.2);color:#93cef8;border-radius:5px;padding:3px 8px;font-variant-numeric:tabular-nums}
+
+/* itinerary */
+.daygrp{margin-bottom:11px}
+.dayhdr{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;margin:0 2px 5px}
+.dayhdr .bar{width:3px;height:13px;border-radius:2px}
+.dayhdr .date{font-weight:500;color:var(--ink3);font-size:9.5px;margin-left:auto}
+.row{display:flex;gap:8px;align-items:flex-start;padding:6px 7px;border-radius:9px;cursor:pointer;transition:.15s;border:1px solid transparent}
+.row:hover{background:rgba(255,255,255,.05)}
+.row.sel{background:rgba(58,160,234,.14);border-color:rgba(58,160,234,.35)}
+.row .rn{width:20px;height:20px;border-radius:6px;color:#06101a;font-size:10px;font-weight:800;display:grid;place-items:center;flex:none;margin-top:1px}
+.row .rt{font-size:11px;font-weight:600;line-height:1.4}
+.row .rs{font-size:9px;color:var(--ink3);margin-top:2px;line-height:1.4}
+.row .star{color:var(--gold);font-size:9px;margin-left:3px}
+.leg{display:flex;align-items:center;gap:6px;margin:0 0 0 16px;padding:2px 0 5px 16px;border-left:1px solid rgba(150,190,225,.16);font-size:9.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.leg b{color:var(--ink2);font-weight:600}
+.leg .ln{width:13px;height:2px;border-radius:2px;opacity:.85}
+.leg.hotel{color:#8b7a52}.leg.hotel b{color:#cfa964}
+.keyhint{font-size:9px;color:var(--ink3);line-height:1.75;margin-top:8px;padding-top:10px;border-top:1px solid var(--line)}
+.keyhint b{color:var(--gold)}
+
+/* ============ stage ============ */
+.stage{position:relative;flex:1;min-width:0;overflow:hidden;background:#0a141d}
+#cv{display:block;width:100%;height:100%;cursor:grab;background:#0d1a24}
+#cv:active{cursor:grabbing}
+#cv.grabbing{cursor:grabbing}
+.stage:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;
+  background:radial-gradient(120% 90% at 50% 45%,transparent 55%,rgba(4,9,14,.5) 100%)}
+.tl{position:absolute;top:15px;left:16px;display:flex;flex-direction:column;gap:8px;pointer-events:none;z-index:4;max-width:calc(100% - 350px)}
+.card{background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line2);
+  border-radius:13px;padding:11px 14px;box-shadow:var(--shadow);pointer-events:auto}
+.card .kicker{font-size:8.5px;font-weight:700;letter-spacing:1.8px;color:#6cc0f7;text-transform:uppercase}
+.card h2{font-size:14.5px;margin:4px 0 3px;font-weight:700;letter-spacing:.3px}
+.card p{font-size:10px;color:var(--ink2);line-height:1.65}
+.chips{display:flex;gap:5px;flex-wrap:wrap;pointer-events:auto}
+.chip{background:var(--glass);backdrop-filter:blur(12px);border:1px solid var(--line2);border-radius:999px;
+  padding:5px 11px;font-size:10.5px;color:var(--ink2);font-weight:600;transition:.16s;display:flex;align-items:center;gap:5px}
+.chip:hover{border-color:rgba(170,210,245,.5);color:#fff;transform:translateY(-1px)}
+.chip .dot{width:6px;height:6px;border-radius:50%}
+.chip.on{color:#071019;border-color:transparent;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.chip.on[data-day="0"]{background:#e3eef8}
+.chip.on[data-day="1"]{background:var(--d1)}.chip.on[data-day="2"]{background:var(--d2)}
+.chip.on[data-day="3"]{background:var(--d3)}.chip.on[data-day="4"]{background:var(--d4)}
+.chip.on[data-day="5"]{background:var(--d5)}
+.chip.tgl.on{background:rgba(233,178,75,.9);color:#1a1204}
+
+/* weather */
+.weather{position:absolute;top:15px;right:15px;width:300px;max-height:calc(100% - 30px);overflow-y:auto;z-index:6;
+  background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--line2);
+  border-radius:16px;box-shadow:var(--shadow);padding:14px 15px 12px;scrollbar-width:thin;scrollbar-color:#2b4257 transparent}
+.weather::-webkit-scrollbar{width:5px}.weather::-webkit-scrollbar-thumb{background:#2b4257;border-radius:99px}
+.wx-head{display:flex;align-items:center;gap:8px}
+.wx-head .ttl{font-size:11.5px;font-weight:700;letter-spacing:.4px}
+.wx-head .loc{font-size:9px;color:var(--ink3);margin-left:auto;font-variant-numeric:tabular-nums}
+.wx-ref{width:25px;height:25px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink2);
+  display:grid;place-items:center;font-size:13px;line-height:1;flex:none;transition:.15s}
+.wx-ref:hover{background:rgba(255,255,255,.13);color:#fff}
+.wx-ref.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.wx-now{display:flex;align-items:center;gap:13px;margin:13px 0 10px}
+.wx-icon{width:64px;height:64px;flex:none;filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
+.wx-temp{font-size:42px;font-weight:700;line-height:1;letter-spacing:-1.8px;font-variant-numeric:tabular-nums}
+.wx-temp sup{font-size:16px;font-weight:500;vertical-align:super;letter-spacing:0;color:var(--ink2);margin-left:1px}
+.wx-cond{font-size:12.5px;font-weight:600;margin-top:5px}
+.wx-feel{font-size:9.5px;color:var(--ink3);margin-top:3px}
+.wx-hl{font-size:10px;color:var(--ink2);margin-top:2px;font-variant-numeric:tabular-nums}
+.wx-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 4px}
+.wx-cell{background:rgba(255,255,255,.045);border:1px solid rgba(150,190,225,.1);border-radius:9px;padding:7px 9px}
+.wx-cell small{display:block;font-size:8.5px;color:var(--ink3);letter-spacing:.4px}
+.wx-cell b{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.wx-cell b i{font-style:normal;font-size:9.5px;font-weight:400;color:var(--ink2);margin-left:2px}
+.wx-sub{font-size:9px;font-weight:700;letter-spacing:1.4px;color:var(--ink3);margin:13px 0 6px;display:flex;align-items:center;gap:7px}
+.wx-sub:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+.wx-chart{width:100%;height:auto;display:block}
+.wx-note{font-size:9.5px;line-height:1.65;color:var(--ink2);margin-top:5px;padding:7px 9px;border-radius:9px;
+  background:rgba(98,184,245,.1);border:1px solid rgba(98,184,245,.18)}
+.wx-note b{color:#93cef8;font-weight:600}
+.wx-days{display:flex;flex-direction:column;gap:1px}
+.wx-day{display:grid;grid-template-columns:38px 22px 1fr auto;align-items:center;gap:8px;padding:5px 2px;font-size:10.5px}
+.wx-day .dn{color:var(--ink2);font-weight:600}
+.wx-day .di{width:20px;height:20px}
+.wx-day .dd{color:var(--ink3);font-size:9.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wx-day .dt{font-variant-numeric:tabular-nums;color:var(--ink2);white-space:nowrap}
+.wx-day .dt b{color:#fff;font-weight:600}
+.wx-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:8.5px;color:var(--ink3)}
+.wx-err{padding:16px 6px;text-align:center;font-size:10.5px;color:#e2b07a;line-height:1.8}
+.wx-err button{margin-top:8px;background:rgba(255,255,255,.08);border:1px solid var(--line);color:#fff;border-radius:8px;padding:6px 13px;font-size:10px}
+.wx-skel{height:12px;border-radius:6px;background:linear-gradient(90deg,#152738,#1d3549,#152738);background-size:200% 100%;animation:sk 1.2s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+
+/* bottom */
+.bl{position:absolute;left:16px;bottom:15px;z-index:4;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.legend{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:9.5px;color:var(--ink2);max-width:340px;padding:9px 12px}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{width:14px;height:3px;border-radius:2px;display:inline-block}
+.legend i.dash{height:0;border-top:2px dashed #a9bccf;border-radius:0}
+.scale{display:flex;align-items:center;gap:6px;font-size:9px;color:#c3d3e2;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+.scale .bar{height:4px;border-left:1.5px solid #fff;border-right:1.5px solid #fff;background:rgba(255,255,255,.55);border-radius:1px}
+.br{position:absolute;right:330px;bottom:15px;z-index:5;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.br .grp{display:flex;gap:5px}
+.br button{background:var(--glass);backdrop-filter:blur(12px);border:1px solid var(--line2);color:var(--ink2);
+  border-radius:9px;padding:7px 11px;font-size:10.5px;font-weight:600;transition:.15s}
+.br button:hover{color:#fff;border-color:rgba(170,210,245,.55);transform:translateY(-1px)}
+.br button.on{background:#e3eef8;color:#071019;border-color:#e3eef8}
+.br .zoom{display:flex;flex-direction:column;gap:4px}
+.br .zoom button{width:33px;height:31px;padding:0;font-size:15px;line-height:1;display:grid;place-items:center}
+.tip{position:absolute;pointer-events:none;z-index:8;background:rgba(6,13,20,.95);border:1px solid var(--line2);
+  border-radius:9px;padding:8px 11px;font-size:10px;line-height:1.6;max-width:240px;box-shadow:0 10px 28px rgba(0,0,0,.55);opacity:0;transition:opacity .12s}
+.tip b{display:block;font-size:11px;color:#fff;margin-bottom:1px}
+.tip span{color:var(--ink2)}
+.attrib{position:absolute;right:15px;bottom:15px;z-index:4;font-size:8.5px;color:rgba(220,232,245,.72);
+  background:rgba(6,13,20,.55);backdrop-filter:blur(6px);padding:4px 8px;border-radius:6px;letter-spacing:.2px}
+.tileload{position:absolute;left:50%;top:15px;transform:translateX(-50%);z-index:6;background:var(--glass);border:1px solid var(--line);
+  border-radius:999px;padding:6px 13px;font-size:10px;color:var(--ink2);display:none;align-items:center;gap:7px;backdrop-filter:blur(10px)}
+.tileload.show{display:flex}
+.tileload i{width:10px;height:10px;border:2px solid rgba(255,255,255,.2);border-top-color:#62b8f5;border-radius:50%;animation:spin .8s linear infinite}
+footer{height:27px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 18px;
+  background:#070f17;border-top:1px solid var(--line);font-size:8.5px;color:var(--ink3);gap:12px}
+
+@media(max-width:1120px){
+  aside{width:270px}
+  .weather{width:276px}
+  .br{right:302px}
+  .card p{display:none}
+  .tl{max-width:calc(100% - 300px)}
+}
+@media(max-width:880px){
+  aside{display:none}
+  .weather{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:44%}
+  .bl,.attrib{display:none}
+  .br{bottom:auto;top:56px;right:8px}
+  .tl{left:8px;top:8px;max-width:calc(100% - 16px)}
+  .clock{display:none}
+  h1{font-size:13px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2 3 7l9 5 9-5-9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg></div>
+      <div><h1>杭州 AMD AI Tour · 衛星路線地圖</h1>
+        <div class="sub">SATELLITE ROUTE ATLAS · 5 日參訪 · 即時天氣</div></div>
+    </div>
+    <div class="hsp"></div>
+    <button class="wxchip" id="wxChip" title="杭州即時天氣">
+      <span class="ic" id="wxChipIcon"></span><b id="wxChipTemp">--°</b><span id="wxChipText">載入天氣…</span>
+    </button>
+    <div class="clock"><b id="clockTime">--:--:--</b><span id="clockDate">杭州時間</span></div>
+  </header>
+
+  <div class="main">
+    <aside>
+      <div class="scroll">
+        <div class="sect">路線總覽 · OVERVIEW</div>
+        <div class="statrow">
+          <div class="stat blue"><b id="statKm">--</b><small>直線距離合計 km</small></div>
+          <div class="stat"><b>16</b><small>參訪節點</small></div>
+          <div class="stat gold"><b>5</b><small>參訪日</small></div>
+        </div>
+
+        <div class="sect">地點詳情 · LOCATION</div>
+        <div class="detail" id="detail"></div>
+
+        <div class="sect">逐日行程 · ITINERARY</div>
+        <div id="itinerary"></div>
+        <div class="keyhint"><b>說明：</b>底圖為真實衛星影像；路線為<b>直線示意</b>，公里數為兩點直線距離（非道路里程）。標示「≈」的站點為參考位置，地址待主辦方確認。整合 <b>新天地諾富特酒店</b>（住宿基地）與 <b>湖濱銀泰 in77</b>（Day 5 新增樞紐）。</div>
+      </div>
+    </aside>
+
+    <section class="stage" id="stage">
+      <canvas id="cv"></canvas>
+
+      <div class="tileload" id="tileload"><i></i>載入衛星影像…</div>
+
+      <div class="tl">
+        <div class="card">
+          <div class="kicker">HANGZHOU · 30.27°N 120.16°E</div>
+          <h2>五日參訪路線圖</h2>
+          <p>金色為住宿基地「新天地諾富特酒店」，珊瑚紅為「湖濱銀泰 in77」。實線為當日行程，虛線為酒店接駁。</p>
+        </div>
+        <div class="chips" id="chips"></div>
+      </div>
+
+      <div class="weather" id="weather">
+        <div class="wx-head">
+          <span class="live" id="wxLive"><i></i>即時</span>
+          <span class="ttl">杭州天氣</span>
+          <span class="loc" id="wxLoc">30.27°N · 120.16°E</span>
+          <button class="wx-ref" id="wxRef" title="立即更新天氣" aria-label="立即更新天氣">⟳</button>
+        </div>
+        <div id="wxBody">
+          <div class="wx-now">
+            <div class="wx-skel" style="width:64px;height:64px;border-radius:50%"></div>
+            <div style="flex:1">
+              <div class="wx-skel" style="width:96px;height:36px;margin-bottom:9px"></div>
+              <div class="wx-skel" style="width:130px;height:12px"></div>
+            </div>
+          </div>
+          <div class="wx-skel" style="height:110px;margin-top:12px"></div>
+        </div>
+        <div class="wx-foot"><span>資料來源 Open-Meteo</span><span id="wxUpdated">更新中…</span></div>
+      </div>
+
+      <div class="bl">
+        <div class="card legend" id="legend"></div>
+        <div class="scale" id="scale"><div class="bar" id="scaleBar"></div><span id="scaleTxt">5 km</span></div>
+      </div>
+
+      <div class="br">
+        <div class="grp">
+          <button id="btnLabels" class="on">標籤</button>
+          <button id="btnDist" class="on">距離</button>
+        </div>
+        <div class="zoom">
+          <button id="zin" aria-label="放大">＋</button>
+          <button id="zout" aria-label="縮小">−</button>
+          <button id="zfit" title="重置視圖" style="font-size:11px">⤢</button>
+        </div>
+      </div>
+
+      <div class="tip" id="tip"></div>
+      <div class="attrib">影像 © Esri, Maxar, Earthstar Geographics</div>
+    </section>
+  </div>
+
+  <footer>
+    <span>獨立版 · 無需 WorkBuddy／無金鑰 · 真實衛星影像（Esri World Imagery）</span>
+    <span>行程：2026.12.15–19 原路線 ｜ 天氣：Open-Meteo 即時觀測/預報</span>
+  </footer>
+</div>
+
+<script>
+'use strict';
+/* ==================== 常量 ==================== */
+const TILE=256, MINZ=10, MAXZ=17;
+const DAYC={0:'#e9b24b',1:'#3aa0ea',2:'#9a7ee6',3:'#2fb894',4:'#f0954a',5:'#e56aa2'};
+const DAYNAME={1:'Day 1',2:'Day 2',3:'Day 3',4:'Day 4',5:'Day 5'};
+const DAYDATE={1:'12/15 二',2:'12/16 三',3:'12/17 四',4:'12/18 五',5:'12/19 六'};
+const TILE_URL=z=>`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/{y}/{x}`;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ==================== 站點 ==================== */
+const STOPS=[
+ {id:0,n:'H',day:0,key:true,approx:false,lon:120.176,lat:30.303,
+  name:'杭州新天地諾富特酒店',short:'諾富特酒店',en:'Novotel Hangzhou New TianDi',
+  time:'全程住宿基地',cat:'★ 起訖 / 住宿基地',
+  desc:'位於拱墅區東新路 666 號西悅生活廣場 B 座，鄰近地鐵 3 / 4 / 5 號線。作為本次參訪的住宿大本營，每日由此出發並返回。',
+  addr:'拱墅區東新路 666 號西悅生活廣場 B 座'},
+ {id:1,n:'1',day:1,approx:false,lon:120.086,lat:30.302,
+  name:'浙江大學',short:'浙江大學',en:'Zhejiang University · Zijingang',
+  time:'12/15 (二) 下午',cat:'高校 / 科研',
+  desc:'中國頂尖綜合研究型大學，在人工智能、工程學及技術商業化方面具有前沿研究聲譽。首站由酒店向西北抵達紫金港校區。',
+  addr:'西湖區餘杭塘路 866 號（紫金港校區）'},
+ {id:2,n:'2',day:2,approx:false,lon:120.018,lat:30.280,
+  name:'BrainCo 強腦科技',short:'BrainCo 強腦科技',en:'BrainCo · Brain-Computer Interface',
+  time:'12/16 (三) 上午',cat:'腦機接口 / BCI',
+  desc:'源自哈佛創新實驗室的領先腦機接口企業，專注教育、醫療保健與復健領域的非侵入式腦機接口技術。',
+  addr:'餘杭區文一西路 1818-2 號 人工智能小鎮'},
+ {id:3,n:'3',day:2,approx:true,lon:120.030,lat:30.272,
+  name:'低空經濟展廳及起降場',short:'低空展廳 / 起降場',en:'Low-Altitude Economy Hall & Vertiport',
+  time:'12/16 (三) 下午',cat:'低空經濟 / eVTOL',
+  desc:'展示杭州開創性的「低空經濟」，涵蓋先進無人機、eVTOL（電動垂直起降）航空器及智慧城市空中交通基礎設施。',
+  addr:'餘杭區五常街道一帶（具體展廳與起降點待確認）'},
+ {id:4,n:'4',day:2,approx:false,lon:120.135,lat:30.263,
+  name:'啟杭港',short:'啟杭港',en:'Qi Hang Kong · Baishaquan',
+  time:'12/16 (三) 下午及晚間',cat:'杭港科創 / 交流沙龍',
+  desc:'創新樞紐與人才孵化平台，舉辦創新項目路演及圓桌論壇，聚焦 I&T、Health Tech、FinTech；晚間沿西湖畔交流。',
+  addr:'西湖區曙光路 85 號 · 白沙泉金融科創中心'},
+ {id:5,n:'5',day:3,approx:false,lon:120.055,lat:30.320,
+  name:'西湖大學',short:'西湖大學',en:'Westlake University · Yungu',
+  time:'12/17 (四) 上午',cat:'新型研究型大學',
+  desc:'由社會力量舉辦的新型研究型大學，擁有高度國際化的師資團隊，專注基礎及前沿科學研究，坐落於城西雲谷板塊。',
+  addr:'西湖區墩餘路 600 號（雲谷校區）'},
+ {id:6,n:'6',day:3,approx:false,lon:120.062,lat:30.312,
+  name:'魔搭社區',short:'魔搭社區',en:'ModelScope Community',
+  time:'12/17 (四) 上午',cat:'開源 AI 模型社區',
+  desc:'探索阿里巴巴旗下 ModelScope（模型即服務），中國最大的開源 AI 模型社區與樞紐，賦能開發者與企業構建人工智能應用。',
+  addr:'西湖區雲谷中心（阿里雲總部對面）'},
+ {id:7,n:'7',day:3,approx:false,lon:120.045,lat:30.155,
+  name:'之江機器人產業服務母港',short:'之江機器人母港',en:'Zhijiang Robotics Industry Service Port',
+  time:'12/17 (四) 下午',cat:'機器人產業樞紐',
+  desc:'浙江省專注機器人領域的產業樞紐與服務平台，為機器人創新提供測試場地、中試製造及全方位支持。',
+  addr:'西湖區之江板塊 · 銅鑒湖區域'},
+ {id:8,n:'8',day:3,approx:true,lon:120.065,lat:30.172,
+  name:'杭州城市大腦',short:'杭州城市大腦',en:'Hangzhou City Brain',
+  time:'12/17 (四) 下午',cat:'智慧城市 / AI 治理',
+  desc:'杭州標誌性智慧城市項目，展示如何運用大數據與人工智能實時優化城市交通管理、公共服務及城市治理。',
+  addr:'西湖區之江 / 雲棲一帶（展示場地待確認）'},
+ {id:9,n:'9',day:4,approx:true,lon:119.975,lat:30.243,
+  name:'UDEER.AI 有鹿機器人',short:'有鹿機器人',en:'UDEER.AI Robotics',
+  time:'12/18 (五) 上午',cat:'具身智能 / 清潔機器人',
+  desc:'專注自主戶外清潔機器人及智慧城市環境衛生解決方案的創新機器人公司，結合人工智能與自動駕駛技術。',
+  addr:'餘杭區中泰街道 · 南湖未來科學園一帶（待確認）'},
+ {id:10,n:'10',day:4,approx:false,lon:120.030,lat:30.2756,
+  name:'原力無限',short:'原力無限',en:'Infiniforce Robotics',
+  time:'12/18 (五) 上午',cat:'具身智能 / 智慧物流',
+  desc:'位於阿里巴巴數字生態創新園內的前沿人工智能與機器人企業，展示具身智慧應用及智慧物流方案。',
+  addr:'餘杭區愛橙街 1 號 阿里巴巴數字生態創新園'},
+ {id:11,n:'11',day:4,approx:false,lon:120.230,lat:30.175,
+  name:'湘湖實驗室',short:'湘湖實驗室',en:'Xianghu Laboratory',
+  time:'12/18 (五) 下午',cat:'省級實驗室 / 農業生技',
+  desc:'浙江省高能級省級實驗室，專注農業科學與生物技術，探索生物學與前沿科技的交叉融合。',
+  addr:'蕭山區 · 江南科技城（湘湖實驗室）'},
+ {id:12,n:'12',day:4,approx:true,lon:120.198,lat:30.208,
+  name:'國家人工智能應用中試基地',short:'AI 應用中試基地',en:'National AI Application Pilot Test Base',
+  time:'12/18 (五) 下午',cat:'國家級測試 / 醫療 AI',
+  desc:'專注醫療與健康保健領域的國家級測試與驗證設施，加速人工智能技術在醫療場景中的臨床驗證、安全性測試及實際應用。',
+  addr:'杭州 · 具體場地待確認'},
+ {id:13,n:'13',day:5,approx:true,lon:120.169,lat:30.241,
+  name:'王星記',short:'王星記',en:'Wangxingji Fan · DIY Workshop',
+  time:'12/19 (六) 上午',cat:'老字號 / 非遺工藝',
+  desc:'參訪中華老字號（百年製扇企業）並體驗手工文化工作坊，深入了解中國傳統工藝與非物質文化遺產。',
+  addr:'上城區河坊街 · 王星記扇莊（工坊地址待確認）'},
+ {id:14,n:'14',day:5,approx:false,lon:120.169,lat:30.2415,
+  name:'西湖商圈 / 明清河坊街',short:'河坊街',en:'Hefang Street Historic District',
+  time:'12/19 (六) 下午',cat:'歷史街區 / 文化漫步',
+  desc:'漫步歷史悠久的明清風格河坊街，感受老杭州的市井風情與手工藝文化，為行程的文化收官段落。',
+  addr:'上城區河坊街 / 清河坊歷史街區'},
+ {id:15,n:'15',day:5,key:true,approx:false,lon:120.1625,lat:30.2532,
+  name:'杭州湖濱銀泰 in77',short:'湖濱銀泰 in77',en:'Hubin Yintai in77',
+  time:'12/19 (六) 下午 · 新增',cat:'★ 關鍵地點 / 商業樞紐',
+  desc:'整合關鍵地點「湖濱銀泰 in77」：東臨西湖湖濱，是杭州最具代表性的時尚消費與城市會客廳，與河坊街古街形成古今對照的收官之站。',
+  addr:'上城區延安路 258 號（湖濱銀泰 in77）'}
+];
+const BY=Object.fromEntries(STOPS.map(s=>[s.id,s]));
+const DAYS={1:[1],2:[2,3,4],3:[5,6,7,8],4:[9,10,11,12],5:[13,14,15]};
+const state={activeDay:0,selId:0,labels:true,dist:true,transfers:true};
+
+/* ==================== 距離 ==================== */
+function haversine(a,b){
+  const R=6371.0088,r=x=>x*Math.PI/180;
+  const dLat=r(b.lat-a.lat),dLon=r(b.lon-a.lon);
+  const h=Math.sin(dLat/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+const fmtKm=km=>km.toFixed(1);
+function legsFor(day){
+  const out=[],days=day?[day]:[1,2,3,4,5];
+  for(const d of days){
+    const seq=state.transfers?[0,...DAYS[d],0]:[...DAYS[d]];
+    for(let i=0;i<seq.length-1;i++){
+      const a=BY[seq[i]],b=BY[seq[i+1]],hotel=a.id===0||b.id===0;
+      out.push({a,b,day:d,hotel,km:haversine(a,b)});
+    }
+  }
+  return out;
+}
+
+/* ==================== 地圖相機（Web Mercator） ==================== */
+const cam={lon:120.155,lat:30.262,zoom:12.4};
+const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
+let W=0,H=0,DPR=1;
+const tileCache=new Map(); let pending=0, rafId=0;
+
+function mercY(lat){const r=lat*Math.PI/180;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2;}
+function invMercY(y){return Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI;}
+function worldSize(){return TILE*Math.pow(2,cam.zoom);}
+function centerPx(){const s=worldSize();return {x:(cam.lon+180)/360*s,y:mercY(cam.lat)*s};}
+function proj(lon,lat){
+  const s=worldSize(),c=centerPx();
+  return {x:(lon+180)/360*s-c.x+W/2, y:mercY(lat)*s-c.y+H/2};
+}
+function unproj(sx,sy){
+  const s=worldSize(),c=centerPx();
+  const wx=c.x+(sx-W/2), wy=c.y+(sy-H/2);
+  return {lon:wx/s*360-180, lat:invMercY(wy/s)};
+}
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1,2);
+  W=stage.clientWidth; H=stage.clientHeight;
+  cv.width=Math.max(1,W*DPR); cv.height=Math.max(1,H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+function getTile(z,x,y){
+  const key=`${z}/${x}/${y}`;
+  let t=tileCache.get(key);
+  if(!t){
+    const img=new Image();
+    t={img,ok:false,err:false};
+    img.onload=()=>{t.ok=true;pending=Math.max(0,pending-1);queueRender();};
+    img.onerror=()=>{t.err=true;pending=Math.max(0,pending-1);};
+    pending++;
+    img.src=TILE_URL(z).replace('{x}',x).replace('{y}',y);
+    tileCache.set(key,t);
+  }
+  return t;
+}
+function queueRender(){
+  if(rafId) return;
+  rafId=requestAnimationFrame(()=>{rafId=0;render();});
+}
+
+/* ==================== 繪製：衛星磚 ==================== */
+function drawTiles(){
+  const s=worldSize(),c=centerPx();
+  const tz=Math.max(MINZ,Math.min(MAXZ,Math.round(cam.zoom)));
+  const ts=TILE*Math.pow(2,cam.zoom-tz);
+  const n=Math.pow(2,tz);
+  const x0=Math.floor((c.x-W/2)/ts), x1=Math.floor((c.x+W/2)/ts);
+  const y0=Math.floor((c.y-H/2)/ts), y1=Math.floor((c.y+H/2)/ts);
+  let loading=0;
+  for(let tx=x0;tx<=x1;tx++){
+    for(let ty=y0;ty<=y1;ty++){
+      if(ty<0||ty>=n) continue;
+      const wx=((tx%n)+n)%n;
+      const t=getTile(tz,wx,ty);
+      const sx=tx*ts-c.x+W/2, sy=ty*ts-c.y+H/2;
+      if(t.ok){ ctx.drawImage(t.img, sx, sy, ts+0.6, ts+0.6); }
+      else { ctx.fillStyle='#0f1d28'; ctx.fillRect(sx,sy,ts+1,ts+1); if(!t.err) loading++; }
+    }
+  }
+  $('tileload').classList.toggle('show', loading>0);
+}
+
+/* ==================== 繪製：路線 ==================== */
+let pillRects=[];
+function safeArea(){
+  const sr=stage.getBoundingClientRect();
+  const lim={L:8,T:8,R:W-8,B:H-8};
+  const wv=document.querySelector('.weather');
+  if(wv){ const r=wv.getBoundingClientRect();
+    if(r.width>0 && r.left>sr.left+sr.width*0.45 && r.top<sr.top+sr.height*0.5) lim.R=Math.min(lim.R, r.left-sr.left-10);
+    else if(r.width>0 && r.top>sr.top+sr.height*0.4) lim.B=Math.min(lim.B, r.top-sr.top-10);
+  }
+  return lim;
+}
+function uiObstacles(){
+  const sr=stage.getBoundingClientRect(), out=[];
+  for(const sel of ['.tl','.bl','.br']){
+    const el=document.querySelector(sel); if(!el) continue;
+    const r=el.getBoundingClientRect();
+    if(r.width>0&&r.height>0) out.push({x:r.left-sr.left-4,y:r.top-sr.top-4,w:r.width+8,h:r.height+8});
+  }
+  return out;
+}
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+function drawLegs(legs){
+  const placed=[];
+  for(const lg of legs){
+    const a=proj(lg.a.lon,lg.a.lat), b=proj(lg.b.lon,lg.b.lat);
+    const col=DAYC[lg.day];
+    const dim=state.activeDay&&lg.day!==state.activeDay;
+    const alpha=dim?.16:(lg.hotel?.6:1);
+    const width=lg.hotel?2:3.4;
+    const len=Math.hypot(b.x-a.x,b.y-a.y);
+    if(len<2) continue;
+    ctx.save();
+    ctx.lineCap='round';
+    // 陰影
+    ctx.strokeStyle='rgba(0,0,0,.45)'; ctx.lineWidth=width+4.5; ctx.globalAlpha=alpha*.5;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y+1.5); ctx.lineTo(b.x,b.y+1.5); ctx.stroke();
+    // 白色外框
+    ctx.globalAlpha=alpha*(lg.hotel?.7:.95); ctx.strokeStyle='rgba(255,255,255,.92)'; ctx.lineWidth=width+2.6;
+    if(lg.hotel) ctx.setLineDash([7,7]);
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    // 彩色主線
+    ctx.setLineDash([]); ctx.globalAlpha=alpha; ctx.strokeStyle=col; ctx.lineWidth=width;
+    if(lg.hotel) ctx.setLineDash([5,9]);
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    ctx.setLineDash([]);
+    // 方向箭頭
+    if(len>52 && !lg.hotel){
+      const ang=Math.atan2(b.y-a.y,b.x-a.x), t=.55, mx=a.x+(b.x-a.x)*t, my=a.y+(b.y-a.y)*t, sz=6.4;
+      ctx.fillStyle='#fff'; ctx.beginPath();
+      ctx.moveTo(mx+Math.cos(ang)*sz, my+Math.sin(ang)*sz);
+      ctx.lineTo(mx+Math.cos(ang+2.45)*sz, my+Math.sin(ang+2.45)*sz);
+      ctx.lineTo(mx+Math.cos(ang-2.45)*sz, my+Math.sin(ang-2.45)*sz);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle=col; ctx.beginPath();
+      ctx.moveTo(mx+Math.cos(ang)*(sz-2), my+Math.sin(ang)*(sz-2));
+      ctx.lineTo(mx+Math.cos(ang+2.45)*(sz-2), my+Math.sin(ang+2.45)*(sz-2));
+      ctx.lineTo(mx+Math.cos(ang-2.45)*(sz-2), my+Math.sin(ang-2.45)*(sz-2));
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+
+    // 距離標籤
+    if(state.dist && len>46){
+      const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+      const txt=(lg.a.approx||lg.b.approx?'≈':'')+fmtKm(lg.km)+' km';
+      ctx.font='700 9.5px "Segoe UI","PingFang TC",sans-serif';
+      const tw=ctx.measureText(txt).width, bw=tw+16, bh=18;
+      let bx=mx-bw/2, by=my-bh/2;
+      const lim=safeArea();
+      let hit=false;
+      for(const r of placed) if(bx<r.x+r.w+3&&bx+bw+3>r.x&&by<r.y+r.h+2&&by+bh+2>r.y){hit=true;break;}
+      if(!hit&&bx>lim.L&&bx+bw<lim.R&&by>lim.T&&by+bh<lim.B){
+        placed.push({x:bx,y:by,w:bw,h:bh});
+        pillRects.push({x:bx-2,y:by-2,w:bw+4,h:bh+4});
+        ctx.save();
+        ctx.shadowColor='rgba(0,0,0,.5)'; ctx.shadowBlur=8; ctx.shadowOffsetY=2;
+        ctx.fillStyle='rgba(8,15,24,.92)';
+        roundRect(bx,by,bw,bh,9); ctx.fill();
+        ctx.shadowBlur=0; ctx.shadowOffsetY=0;
+        ctx.strokeStyle=col+'cc'; ctx.lineWidth=1.2; ctx.stroke();
+        ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText(txt,mx,my+0.5);
+        ctx.restore();
+      }
+    }
+  }
+}
+
+/* ==================== 繪製：標記 ==================== */
+function drawMarker(s){
+  const p=proj(s.lon,s.lat), col=DAYC[s.day], big=!!s.key;
+  const dim=state.activeDay&&s.day!==state.activeDay&&!s.key;
+  const sel=state.selId===s.id;
+  const R=big?14:11.5, cy=p.y-R-9;
+  ctx.save();
+  ctx.globalAlpha=dim?.28:1;
+
+  // 地面光暈
+  const hg=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,R*2.6);
+  hg.addColorStop(0,col+'66'); hg.addColorStop(1,col+'00');
+  ctx.fillStyle=hg; ctx.beginPath(); ctx.ellipse(p.x,p.y,R*2.6,R*0.95,0,0,Math.PI*2); ctx.fill();
+
+  // 陰影
+  ctx.fillStyle='rgba(0,0,0,.5)'; ctx.beginPath(); ctx.ellipse(p.x,p.y+1.5,R*0.6,R*0.22,0,0,Math.PI*2); ctx.fill();
+
+  // 針桿
+  ctx.beginPath();
+  ctx.moveTo(p.x,p.y);
+  ctx.lineTo(p.x-R*0.56,cy+R*0.76);
+  ctx.lineTo(p.x+R*0.56,cy+R*0.76);
+  ctx.closePath();
+  ctx.fillStyle=col; ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.95)'; ctx.lineWidth=2.2; ctx.stroke();
+
+  // 選中環
+  if(sel){
+    ctx.strokeStyle=col; ctx.lineWidth=2; ctx.globalAlpha=.95;
+    ctx.beginPath(); ctx.arc(p.x,cy,R+7,0,Math.PI*2); ctx.stroke();
+    ctx.globalAlpha=dim?.28:1;
+  }
+  // 圓頭
+  ctx.shadowColor='rgba(0,0,0,.55)'; ctx.shadowBlur=10; ctx.shadowOffsetY=3;
+  ctx.beginPath(); ctx.arc(p.x,cy,R,0,Math.PI*2);
+  ctx.fillStyle=col; ctx.fill();
+  ctx.shadowBlur=0; ctx.shadowOffsetY=0;
+  ctx.strokeStyle='rgba(255,255,255,.96)'; ctx.lineWidth=2.4; ctx.stroke();
+
+  // 待確認虛線圈
+  if(s.approx){
+    ctx.setLineDash([2.5,2.8]);
+    ctx.strokeStyle='rgba(255,255,255,.9)'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(p.x,cy,R+4.2,0,Math.PI*2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // 編號
+  ctx.fillStyle='#06101a'; ctx.font=`800 ${big?12:10.5}px "Segoe UI",sans-serif`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(s.n,p.x,cy+0.6);
+  ctx.restore();
+  return {x:p.x,y:cy,r:R};
+}
+
+/* ==================== 繪製：標籤 ==================== */
+function drawLabels(){
+  const ids=state.activeDay?[0,...DAYS[state.activeDay]]:STOPS.map(s=>s.id);
+  const uniq=[...new Set(ids)].map(i=>BY[i]);
+  const list=uniq.map(s=>({s,p:proj(s.lon,s.lat)})).filter(o=>o.p.x>-70&&o.p.x<W+70&&o.p.y>-30&&o.p.y<H+30);
+  list.sort((a,b)=>a.p.y-b.p.y);
+  const lim=safeArea();
+  const boxes=[...pillRects,...uiObstacles()];
+  for(const {s,p} of list){
+    const rr=s.key?14:11.5, cy0=p.y-rr-9;
+    boxes.push({x:p.x-rr-3,y:cy0-rr-3,w:rr*2+6,h:rr*2+6});
+  }
+  for(const {s,p} of list){
+    const dim=state.activeDay&&s.day!==state.activeDay&&!s.key;
+    const big=!!s.key, cy=p.y-(big?14:11.5)-9;
+    const txt=(s.approx?'≈ ':'')+s.short;
+    ctx.font=`${big?'700 11.5px':'600 10.5px'} "PingFang TC","Microsoft JhengHei",sans-serif`;
+    const tw=ctx.measureText(txt).width, bw=tw+22, bh=big?23:20;
+    // 候選位置評分：重疊面積最小、其次貼近錨點、偏好右側
+    const cands=[];
+    const addC=(x,y)=>{
+      x=Math.max(lim.L,Math.min(x,lim.R-bw-2)); y=Math.max(lim.T,Math.min(y,lim.B-bh));
+      cands.push({x,y});
+    };
+    const midY=cy-bh/2;
+    for(const d of [0,22,44,66,90]){ addC(p.x+15,midY+d); addC(p.x-bw-15,midY+d); if(d){ addC(p.x+15,midY-d); addC(p.x-bw-15,midY-d); } }
+    addC(p.x-bw/2, cy+bh/2+18); addC(p.x-bw/2, cy-bh/2-18-bh);
+    let best=null,bestScore=Infinity;
+    for(const c of cands){
+      const rect={x:c.x,y:c.y,w:bw,h:bh};
+      let ov=0;
+      for(const r of boxes){
+        const w=Math.min(rect.x+rect.w,r.x+r.w)-Math.max(rect.x,r.x);
+        const h=Math.min(rect.y+rect.h,r.y+r.h)-Math.max(rect.y,r.y);
+        if(w>0&&h>0) ov+=w*h;
+      }
+      const score=ov*12+Math.abs(c.y-midY)*1.4+(c.x<p.x?1.2:0)+Math.abs(c.x-(p.x+15))*0.05;
+      if(score<bestScore){bestScore=score;best=c;}
+    }
+    const bx=best.x, by=best.y;
+    boxes.push({x:bx,y:by,w:bw,h:bh});
+    ctx.save(); ctx.globalAlpha=dim?.3:1;
+    const lx=bx<p.x?bx+bw:bx;
+    ctx.strokeStyle=big?DAYC[s.day]:'rgba(255,255,255,.6)'; ctx.lineWidth=1.1;
+    ctx.beginPath(); ctx.moveTo(p.x,cy); ctx.lineTo(lx,by+bh/2); ctx.stroke();
+    ctx.shadowColor='rgba(0,0,0,.5)'; ctx.shadowBlur=10; ctx.shadowOffsetY=2;
+    ctx.fillStyle=big?'rgba(255,248,232,.97)':'rgba(8,15,24,.9)';
+    roundRect(bx,by,bw,bh,7); ctx.fill();
+    ctx.shadowBlur=0; ctx.shadowOffsetY=0;
+    ctx.strokeStyle=big?DAYC[s.day]:'rgba(255,255,255,.16)'; ctx.lineWidth=big?1.6:1;
+    roundRect(bx,by,bw,bh,7); ctx.stroke();
+    // 色點
+    ctx.fillStyle=big?DAYC[s.day]:DAYC[s.day];
+    ctx.beginPath(); ctx.arc(bx+10,by+bh/2,3,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle=big?'#4d3505':'#f0f6fc';
+    ctx.textAlign='left'; ctx.textBaseline='middle';
+    ctx.fillText(txt,bx+17,by+bh/2+0.5);
+    ctx.restore();
+  }
+}
+
+/* ==================== 比例尺 ==================== */
+function drawScale(){
+  const mPerPx=156543.03392*Math.cos(cam.lat*Math.PI/180)/Math.pow(2,cam.zoom);
+  const raw=95*mPerPx/1000;
+  const pow=Math.pow(10,Math.floor(Math.log10(raw)));
+  const nice=[1,2,5,10].map(m=>m*pow).reduce((b,v)=>Math.abs(v-raw)<Math.abs(b-raw)?v:b,pow);
+  const px=nice*1000/mPerPx;
+  $('scaleBar').style.width=px.toFixed(1)+'px';
+  $('scaleTxt').textContent=nice>=1?nice+' km':Math.round(nice*1000)+' m';
+}
+
+/* ==================== 主渲染 ==================== */
+let hoverPts=[];
+function render(){
+  ctx.clearRect(0,0,W,H);
+  drawTiles();
+  pillRects=[];
+  drawLegs(legsFor(state.activeDay));
+  const ids=state.activeDay?[0,...DAYS[state.activeDay]]:STOPS.map(s=>s.id);
+  const uniq=[...new Set(ids)].map(i=>BY[i]);
+  const sorted=uniq.map(s=>({s,p:proj(s.lon,s.lat)})).sort((a,b)=>a.p.y-b.p.y);
+  hoverPts=sorted.map(({s})=>({s,...drawMarker(s)}));
+  if(state.labels) drawLabels();
+  drawScale();
+}
+
+/* ==================== 視圖適配 ==================== */
+function fitView(day){
+  const ids=day?[0,...DAYS[day]]:STOPS.map(s=>s.id);
+  const pts=[...new Set(ids)].map(i=>BY[i]);
+  const xs=pts.map(p=>(p.lon+180)/360), ys=pts.map(p=>mercY(p.lat));
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const dx=Math.max(1e-7,maxX-minX), dy=Math.max(1e-7,maxY-minY);
+  // 依實際版面量測遮擋區域（左側標題卡、右側天氣面板、底部圖例）
+  const sr=stage.getBoundingClientRect();
+  let padL=48, padR=48, padT=150, padB=136;
+  const tl=document.querySelector('.tl'), wv=document.querySelector('.weather');
+  if(tl){ const r=tl.getBoundingClientRect(); if(r.height>0) padT=Math.max(96, r.bottom-sr.top+16)+36; }
+  if(wv){ const r=wv.getBoundingClientRect();
+    if(r.width>0 && r.left>sr.left+sr.width*0.45 && r.top<sr.top+sr.height*0.5) padR=Math.max(48, sr.right-r.left+22);
+    else if(r.width>0 && r.top>sr.top+sr.height*0.4) padB=Math.max(136, sr.bottom-r.top+22);
+  }
+  const availW=Math.max(140,W-padL-padR), availH=Math.max(140,H-padT-padB);
+  const S=Math.min(availW/dx, availH/dy);
+  cam.zoom=Math.max(MINZ,Math.min(14.6,Math.log2(S/TILE)));
+  const Xc=(minX+maxX)/2, Yc=(minY+maxY)/2;
+  const S2=TILE*Math.pow(2,cam.zoom);
+  const targetX=padL+availW/2, targetY=padT+availH/2;
+  cam.lon=(Xc+(W/2-targetX)/S2)*360-180;
+  cam.lat=invMercY(Yc+(H/2-targetY)/S2);
+  queueRender();
+}
+
+/* ==================== 互動 ==================== */
+let drag=false,lx=0,ly=0,moved=false;
+cv.addEventListener('pointerdown',e=>{
+  drag=true; moved=false; lx=e.clientX; ly=e.clientY;
+  cv.classList.add('grabbing');
+  try{cv.setPointerCapture(e.pointerId);}catch(_){}
+});
+cv.addEventListener('pointermove',e=>{
+  const r=cv.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top;
+  if(drag){
+    const dx=e.clientX-lx, dy=e.clientY-ly;
+    if(Math.abs(dx)+Math.abs(dy)>3) moved=true;
+    const s=worldSize();
+    cam.lon-=dx/s*360; cam.lat=invMercY(mercY(cam.lat)-dy/s);
+    cam.lat=Math.max(-85,Math.min(85,cam.lat));
+    lx=e.clientX; ly=e.clientY; hideTip(); queueRender();
+    return;
+  }
+  let best=null,bd=26;
+  for(const h of hoverPts){
+    const d=Math.hypot(h.x-mx,h.y-my);
+    if(d<bd){bd=d;best=h;}
+  }
+  if(best){showTip(best,mx,my);cv.style.cursor='pointer';}
+  else{hideTip();cv.style.cursor='grab';}
+});
+cv.addEventListener('pointerup',e=>{
+  drag=false; cv.classList.remove('grabbing');
+  if(moved) return;
+  const r=cv.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top;
+  let best=null,bd=28;
+  for(const h of hoverPts){
+    const d=Math.hypot(h.x-mx,h.y-my);
+    if(d<bd){bd=d;best=h;}
+  }
+  if(best) select(best.s.id,false);
+});
+cv.addEventListener('pointerleave',()=>{drag=false;cv.classList.remove('grabbing');hideTip();});
+cv.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const r=cv.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top;
+  const before=unproj(mx,my);
+  cam.zoom=Math.max(MINZ,Math.min(MAXZ,cam.zoom-e.deltaY*0.0018));
+  const after=unproj(mx,my);
+  cam.lon+=before.lon-after.lon; cam.lat+=before.lat-after.lat;
+  queueRender();
+},{passive:false});
+
+const tip=$('tip');
+function showTip(h,mx,my){
+  const s=h.s, prev=legsFor(0).find(l=>l.b.id===s.id);
+  tip.innerHTML=`<b>${esc(s.name)}</b><span>${esc(s.time)} · ${esc(s.cat)}</span>`+
+    (prev?`<br><span>距上一站（${esc(prev.a.short)}）直線 ${fmtKm(prev.km)} km</span>`:'');
+  tip.style.opacity='1';
+  const tw=tip.offsetWidth||210;
+  tip.style.left=Math.min(W-tw-10,Math.max(8,mx+16))+'px';
+  tip.style.top=Math.max(8,my-12)+'px';
+}
+function hideTip(){tip.style.opacity='0';}
+
+/* ==================== UI ==================== */
+function buildChips(){
+  const wrap=$('chips');
+  const items=[{d:0,t:'全部路線',c:'#e3eef8'},...[1,2,3,4,5].map(d=>({d,t:`Day ${d}`,c:DAYC[d]}))];
+  wrap.innerHTML=items.map(it=>`<button class="chip${it.d===state.activeDay?' on':''}" data-day="${it.d}"><span class="dot" style="background:${it.c}"></span>${it.t}</button>`).join('')
+    +`<button class="chip tgl${state.transfers?' on':''}" id="chipTransfers" title="顯示/隱藏酒店往返接駁">酒店接駁</button>`;
+  wrap.querySelectorAll('.chip[data-day]').forEach(b=>b.onclick=()=>{
+    state.activeDay=Number(b.dataset.day);
+    buildChips(); fitView(state.activeDay); buildList(); queueRender();
+  });
+  const t=$('chipTransfers');
+  if(t) t.onclick=()=>{state.transfers=!state.transfers;buildChips();buildList();queueRender();};
+}
+function buildList(){
+  let html='';
+  const days=state.activeDay?[state.activeDay]:[1,2,3,4,5];
+  for(const d of days){
+    const legs=legsFor(d), dayKm=legs.reduce((a,l)=>a+l.km,0);
+    html+=`<div class="daygrp"><div class="dayhdr"><span class="bar" style="background:${DAYC[d]}"></span>${DAYNAME[d]} · ${DAYDATE[d]}<span class="date">${fmtKm(dayKm)} km</span></div>`;
+    const seq=state.transfers?[0,...DAYS[d],0]:[...DAYS[d]];
+    seq.forEach((id,i)=>{
+      const s=BY[id];
+      html+=`<div class="row${state.selId===id?' sel':''}" data-id="${id}">
+        <span class="rn" style="background:${DAYC[s.day]}">${s.n}</span>
+        <div><div class="rt">${esc(s.short)}${s.key?'<span class="star">★</span>':''}${s.approx?' <span style="color:#cfa964;font-size:9px">≈</span>':''}</div>
+        <div class="rs">${esc(s.time)}</div></div></div>`;
+      if(i<seq.length-1){
+        const a=BY[id],b=BY[seq[i+1]],hotel=id===0||seq[i+1]===0;
+        html+=`<div class="leg${hotel?' hotel':''}"><span class="ln" style="background:${DAYC[d]}"></span>${hotel?'酒店接駁':'行程路段'} <b>${(a.approx||b.approx?'≈':'')+fmtKm(haversine(a,b))} km</b></div>`;
+      }
+    });
+    html+='</div>';
+  }
+  $('itinerary').innerHTML=html;
+  $('itinerary').querySelectorAll('.row').forEach(r=>r.onclick=()=>select(Number(r.dataset.id),true));
+  $('statKm').textContent=fmtKm(legsFor(0).reduce((a,l)=>a+l.km,0));
+  renderDetail();
+}
+function select(id,focus){
+  state.selId=id; buildList();
+  if(focus){
+    const s=BY[id];
+    cam.lon=s.lon; cam.lat=s.lat; cam.zoom=Math.max(cam.zoom,14.2);
+    queueRender();
+  }
+  queueRender();
+}
+function renderDetail(){
+  const s=BY[state.selId],col=DAYC[s.day],legs=legsFor(0);
+  const inLeg=legs.find(l=>l.b.id===s.id), outLeg=legs.find(l=>l.a.id===s.id);
+  const parts=[];
+  if(inLeg) parts.push(`← ${esc(inLeg.a.short)} ${fmtKm(inLeg.km)} km`);
+  if(outLeg) parts.push(`→ ${esc(outLeg.b.short)} ${fmtKm(outLeg.km)} km`);
+  $('detail').innerHTML=`
+    <div class="top"><div class="num" style="background:${col}">${s.n}</div>
+      <div><h3>${esc(s.name)}</h3><div class="en">${esc(s.en)}</div></div></div>
+    <span class="tag" style="color:${col};border-color:${col}55;background:${col}14">${esc(s.cat)}</span>
+    <div class="meta"><span>${esc(s.time)}</span><span>${s.key?'關鍵整合地點':'原行程參訪點'}</span>${s.approx?'<span style="color:#e2b07a">≈ 參考位置 · 待確認</span>':''}</div>
+    <p>${esc(s.desc)}</p>
+    <div class="addr">📍 ${esc(s.addr)}</div>
+    ${parts.length?`<div class="dist">${parts.map(t=>`<span>${t}</span>`).join('')}</div>`:''}`;
+}
+function buildLegend(){
+  $('legend').innerHTML=[1,2,3,4,5].map(d=>`<span><i style="background:${DAYC[d]}"></i>Day ${d}</span>`).join('')+
+    `<span><i class="dash"></i>酒店接駁</span><span><i style="background:#fff;height:0;border-top:2px dotted #fff"></i>≈ 待確認</span>`;
+}
+
+/* ==================== 即時天氣 ==================== */
+const WMO={0:['晴','sun'],1:['大致晴朗','sun'],2:['多雲','partly'],3:['陰','cloud'],45:['有霧','fog'],48:['霧淞','fog'],
+  51:['小毛毛雨','drizzle'],53:['毛毛雨','drizzle'],55:['大毛毛雨','drizzle'],56:['凍毛毛雨','drizzle'],57:['凍毛毛雨','drizzle'],
+  61:['小雨','rain'],63:['中雨','rain'],65:['大雨','rain'],66:['凍雨','rain'],67:['凍雨','rain'],
+  71:['小雪','snow'],73:['中雪','snow'],75:['大雪','snow'],77:['雪粒','snow'],
+  80:['陣雨','rain'],81:['強陣雨','rain'],82:['暴雨','rain'],85:['陣雪','snow'],86:['陣雪','snow'],
+  95:['雷暴','storm'],96:['雷暴伴冰雹','storm'],99:['雷暴伴冰雹','storm']};
+function wmoInfo(code){return WMO[code]||['未知','cloud'];}
+const ICON={
+  sun:'<circle cx="24" cy="24" r="9" fill="#ffd166"/><g stroke="#ffd166" stroke-width="2.4" stroke-linecap="round"><line x1="24" y1="5" x2="24" y2="10"/><line x1="24" y1="38" x2="24" y2="43"/><line x1="5" y1="24" x2="10" y2="24"/><line x1="38" y1="24" x2="43" y2="24"/><line x1="10.5" y1="10.5" x2="14" y2="14"/><line x1="34" y1="34" x2="37.5" y2="37.5"/><line x1="37.5" y1="10.5" x2="34" y2="14"/><line x1="14" y1="34" x2="10.5" y2="37.5"/></g>',
+  partly:'<circle cx="18" cy="18" r="7.5" fill="#ffd166"/><g stroke="#ffd166" stroke-width="2" stroke-linecap="round"><line x1="18" y1="5" x2="18" y2="8.5"/><line x1="6" y1="18" x2="9.5" y2="18"/><line x1="9.5" y1="9.5" x2="12" y2="12"/></g><path d="M16 34a7 7 0 0 1 1-13.9A9.5 9.5 0 0 1 35.5 22 6.5 6.5 0 0 1 35 34Z" fill="#cfe0ef"/>',
+  cloud:'<path d="M14 36a8 8 0 0 1 1.2-15.9A10.5 10.5 0 0 1 36 22.5 7.5 7.5 0 0 1 35.5 36Z" fill="#b9cbdc"/>',
+  fog:'<path d="M14 30a7.5 7.5 0 0 1 1.2-15A10 10 0 0 1 35 17.5 7 7 0 0 1 35 30Z" fill="#aebfd0"/><g stroke="#9fb3c6" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="35" x2="34" y2="35"/><line x1="15" y1="40" x2="38" y2="40"/></g>',
+  drizzle:'<path d="M14 30a7.5 7.5 0 0 1 1.2-15A10 10 0 0 1 35 17.5 7 7 0 0 1 35 30Z" fill="#a9bccd"/><g stroke="#6fc0ea" stroke-width="2.2" stroke-linecap="round"><line x1="17" y1="34" x2="16" y2="38"/><line x1="24" y1="34" x2="23" y2="38"/><line x1="31" y1="34" x2="30" y2="38"/></g>',
+  rain:'<path d="M14 29a7.5 7.5 0 0 1 1.2-15A10 10 0 0 1 35 16.5 7 7 0 0 1 35 29Z" fill="#a3b6c8"/><g stroke="#5bb4e8" stroke-width="2.4" stroke-linecap="round"><line x1="16" y1="33" x2="13.5" y2="41"/><line x1="23" y1="33" x2="20.5" y2="41"/><line x1="30" y1="33" x2="27.5" y2="41"/></g>',
+  snow:'<path d="M14 29a7.5 7.5 0 0 1 1.2-15A10 10 0 0 1 35 16.5 7 7 0 0 1 35 29Z" fill="#b8cadb"/><g fill="#e6f2ff"><circle cx="16" cy="36" r="2"/><circle cx="24" cy="39" r="2"/><circle cx="32" cy="36" r="2"/><circle cx="20" cy="42" r="1.6"/></g>',
+  storm:'<path d="M14 28a7.5 7.5 0 0 1 1.2-15A10 10 0 0 1 35 15.5 7 7 0 0 1 35 28Z" fill="#8fa4b8"/><path d="M25 29l-6 8h5l-2 8 8-10h-5l3-6z" fill="#ffd166"/><g stroke="#5bb4e8" stroke-width="2.2" stroke-linecap="round"><line x1="15" y1="33" x2="13" y2="39"/><line x1="33" y1="33" x2="31" y2="39"/></g>'
+};
+function iconSvg(type,cls){return `<svg class="${cls||''}" viewBox="0 0 48 48" fill="none">${ICON[type]||ICON.cloud}</svg>`;}
+const WX_URL='https://api.open-meteo.com/v1/forecast?latitude=30.2741&longitude=120.1551&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max&timezone=Asia%2FShanghai&forecast_days=7';
+const WX_CACHE='hangzhou-wx-v2';
+let wxData=null,wxAt=0,wxTimer=null,wxBusy=false;
+function windDir(deg){return ['北風','東北風','東風','東南風','南風','西南風','西風','西北風'][Math.round(((deg%360)/45))%8];}
+function hhmm(iso){return (iso||'').slice(11,16);}
+function dayLabel(iso,idx){
+  if(idx===0) return '今天'; if(idx===1) return '明天';
+  const d=new Date(iso+'T00:00:00+08:00');
+  return '週'+['日','一','二','三','四','五','六'][d.getDay()];
+}
+function wxTimeText(ts){return new Intl.DateTimeFormat('zh-Hant',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(ts));}
+async function loadWeather(manual){
+  if(wxBusy) return; wxBusy=true;
+  const ref=$('wxRef'); ref.classList.add('spin');
+  try{
+    const ctrl=new AbortController(); const to=setTimeout(()=>ctrl.abort(),12000);
+    const res=await fetch(WX_URL,{signal:ctrl.signal,cache:'no-store'});
+    clearTimeout(to);
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const data=await res.json();
+    if(!data.current||!data.hourly||!data.daily) throw new Error('資料不完整');
+    wxData=data; wxAt=Date.now();
+    try{localStorage.setItem(WX_CACHE,JSON.stringify({t:wxAt,d:data}));}catch(_){}
+    renderWeather(data,wxAt,false);
+  }catch(err){
+    let cached=null;
+    try{cached=JSON.parse(localStorage.getItem(WX_CACHE)||'null');}catch(_){}
+    if(cached&&cached.d&&cached.d.current){wxData=cached.d;wxAt=cached.t;renderWeather(cached.d,cached.t,true);}
+    else renderWeatherError(manual?'無法取得即時天氣，請檢查網絡連線。':'即時天氣暫時離線，稍後自動重試。');
+  }finally{wxBusy=false;ref.classList.remove('spin');}
+}
+function renderWeatherError(msg){
+  $('wxBody').innerHTML=`<div class="wx-err">${esc(msg)}<br><button id="wxRetry">重新載入</button></div>`;
+  const b=$('wxRetry'); if(b) b.onclick=()=>loadWeather(true);
+  $('wxLive').classList.add('off'); $('wxLive').innerHTML='<i></i>離線';
+  $('wxChipTemp').textContent='--°'; $('wxChipText').textContent='天氣離線';
+  $('wxUpdated').textContent='未連線';
+}
+function renderWeather(d,ts,offline){
+  const cur=d.current,[cond,type]=wmoInfo(cur.weather_code);
+  const todayMax=d.daily.temperature_2m_max[0],todayMin=d.daily.temperature_2m_min[0];
+  $('wxChipIcon').innerHTML=iconSvg(type,'');
+  $('wxChipTemp').textContent=cur.temperature_2m.toFixed(1)+'°';
+  $('wxChipText').textContent=`杭州 · ${cond}`;
+
+  const curHour=cur.time.slice(0,13)+':00';
+  let idx=d.hourly.time.indexOf(curHour);
+  if(idx<0) idx=Math.max(0,d.hourly.time.findIndex(t=>t>=curHour));
+  const hh=[];
+  for(let i=0;i<24&&idx+i<d.hourly.time.length;i++){
+    hh.push({t:d.hourly.time[idx+i],temp:d.hourly.temperature_2m[idx+i],code:d.hourly.weather_code[idx+i],
+      pop:d.hourly.precipitation_probability?.[idx+i]??0});
+  }
+  const temps=hh.map(h=>h.temp), tMin=Math.min(...temps)-1, tMax=Math.max(...temps)+1;
+  const popMax=Math.max(10,...hh.map(h=>h.pop));
+  const t6=hh[Math.min(6,hh.length-1)].temp, diff=t6-cur.temperature_2m;
+  const trendWord=diff>0.3?`上升 ${Math.abs(diff).toFixed(1)}°C`:diff<-0.3?`下降 ${Math.abs(diff).toFixed(1)}°C`:'變化不大';
+  const maxPop=Math.max(...hh.map(h=>h.pop));
+  const popWord=maxPop>=60?`降雨機率最高 ${maxPop}%，外出建議備傘`:maxPop>=25?`降雨機率最高 ${maxPop}%`:`降雨機率低（最高 ${maxPop}%）`;
+  const note=`未來 6 小時氣溫${trendWord}，${popWord}。`;
+
+  const CW=266,CH=148,x0=10,x1=258,yT=30,yB=86,yBase=126;
+  const sx=i=>x0+(x1-x0)*i/Math.max(1,hh.length-1);
+  const sy=t=>yB-(t-tMin)/(tMax-tMin)*(yB-yT);
+  let line='',dots='',icons='',bars='',xl='',labels='';
+  hh.forEach((h,i)=>{
+    const X=sx(i),Y=sy(h.temp);
+    line+=(i?' L':'M')+X.toFixed(1)+' '+Y.toFixed(1);
+    dots+=`<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${i%3===0?2.5:1.5}" fill="${i===0?'#ffd166':'#8cc8f5'}"/>`;
+    const bh=Math.max(1,h.pop/popMax*16);
+    bars+=`<rect x="${(X-2.4).toFixed(1)}" y="${(yBase-bh).toFixed(1)}" width="4.8" height="${bh.toFixed(1)}" rx="1.6" fill="rgba(91,180,232,${0.25+0.55*h.pop/100})"/>`;
+    if(i%6===0||i===hh.length-1){
+      const [,it]=wmoInfo(h.code);
+      icons+=`<g transform="translate(${(X-9).toFixed(1)},4) scale(0.375)">${ICON[it]||ICON.cloud}</g>`;
+      xl+=`<text x="${X.toFixed(1)}" y="143" text-anchor="middle" font-size="8" fill="#8ea3b9">${i===0?'現在':hhmm(h.t)}</text>`;
+      labels+=`<text x="${X.toFixed(1)}" y="${(sy(h.temp)-7).toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="600" fill="#eef4fa">${Math.round(h.temp)}°</text>`;
+    }
+  });
+  const area=line+` L${sx(hh.length-1).toFixed(1)} ${yB} L${x0} ${yB} Z`;
+  const chart=`<svg class="wx-chart" viewBox="0 0 ${CW} ${CH}" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3aa0ea" stop-opacity=".42"/><stop offset="1" stop-color="#3aa0ea" stop-opacity="0"/>
+    </linearGradient></defs>
+    <line x1="${x0}" y1="${yB}" x2="${x1}" y2="${yB}" stroke="rgba(150,190,225,.16)" stroke-width="1"/>
+    ${icons}
+    <path d="${area}" fill="url(#tg)"/>
+    <path d="${line}" fill="none" stroke="#62b8f5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${dots}${labels}${bars}${xl}
+    <text x="${x0}" y="108" font-size="8" fill="#72879d">降雨機率</text>
+  </svg>`;
+
+  const daysHtml=d.daily.time.map((t,i)=>{
+    const [cd,ct]=wmoInfo(d.daily.weather_code[i]);
+    const pop=d.daily.precipitation_probability_max?.[i];
+    return `<div class="wx-day"><span class="dn">${dayLabel(t,i)}</span>${iconSvg(ct,'di')}<span class="dd">${cd}${pop>=30?` · 雨 ${pop}%`:''}</span><span class="dt"><b>${Math.round(d.daily.temperature_2m_max[i])}°</b> / ${Math.round(d.daily.temperature_2m_min[i])}°</span></div>`;
+  }).join('');
+
+  $('wxBody').innerHTML=`
+    <div class="wx-now">
+      ${iconSvg(type,'wx-icon')}
+      <div>
+        <div class="wx-temp">${cur.temperature_2m.toFixed(1)}<sup>°C</sup></div>
+        <div class="wx-cond">${cond}</div>
+        <div class="wx-feel">體感 ${cur.apparent_temperature.toFixed(1)}°C</div>
+        <div class="wx-hl">最高 ${Math.round(todayMax)}° · 最低 ${Math.round(todayMin)}°</div>
+      </div>
+    </div>
+    <div class="wx-grid">
+      <div class="wx-cell"><small>相對濕度</small><b>${Math.round(cur.relative_humidity_2m)}<i>%</i></b></div>
+      <div class="wx-cell"><small>風速 · 風向</small><b>${cur.wind_speed_10m.toFixed(1)}<i>km/h</i></b><small style="margin-top:2px">${windDir(cur.wind_direction_10m)}</small></div>
+      <div class="wx-cell"><small>降水量</small><b>${(cur.precipitation??0).toFixed(1)}<i>mm</i></b></div>
+      <div class="wx-cell"><small>雲量</small><b>${Math.round(cur.cloud_cover??0)}<i>%</i></b></div>
+    </div>
+    <div class="wx-sub">未來 24 小時 · 氣溫與降雨機率</div>
+    ${chart}
+    <div class="wx-note"><b>天氣變化：</b>${note}</div>
+    <div class="wx-sub">未來 7 天預報</div>
+    <div class="wx-days">${daysHtml}</div>`;
+  $('wxLive').classList.remove('off');
+  $('wxLive').innerHTML='<i></i>'+(offline?'緩存':'即時');
+  $('wxUpdated').textContent=(offline?'離線緩存 · ':'')+'更新 '+wxTimeText(ts);
+}
+
+/* ==================== 時鐘 ==================== */
+function tick(){
+  const now=new Date();
+  $('clockTime').textContent=new Intl.DateTimeFormat('zh-Hant',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(now);
+  $('clockDate').textContent=new Intl.DateTimeFormat('zh-Hant',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',weekday:'short'}).format(now)+' · 杭州時間';
+}
+setInterval(tick,1000); tick();
+
+/* ==================== 初始化 ==================== */
+function init(){
+  resize();
+  buildChips(); buildLegend(); buildList();
+  fitView(0);
+  render();
+  loadWeather(false);
+  wxTimer=setInterval(()=>loadWeather(false),600000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadWeather(false);});
+}
+window.addEventListener('resize',()=>{resize();queueRender();});
+$('btnLabels').onclick=()=>{state.labels=!state.labels;$('btnLabels').classList.toggle('on',state.labels);queueRender();};
+$('btnDist').onclick=()=>{state.dist=!state.dist;$('btnDist').classList.toggle('on',state.dist);queueRender();};
+$('zin').onclick=()=>{cam.zoom=Math.min(MAXZ,cam.zoom+0.7);queueRender();};
+$('zout').onclick=()=>{cam.zoom=Math.max(MINZ,cam.zoom-0.7);queueRender();};
+$('zfit').onclick=()=>fitView(state.activeDay);
+$('wxRef').onclick=()=>loadWeather(true);
+$('wxChip').onclick=()=>loadWeather(true);
+init();
+</script>
+</body>
+</html>

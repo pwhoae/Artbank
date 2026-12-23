@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>數字譜鋼琴 · 自動演出</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        /* 自訂字體與基礎樣式 */
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        /* 鋼琴鍵陰影與按壓動畫 */
+        .white-key {
+            background: linear-gradient(180deg, #ffffff 0%, #f8fafc 85%, #e2e8f0 100%);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2), inset 0 -4px 6px rgba(0, 0, 0, 0.08);
+            transition: transform 0.06s ease, background 0.06s ease, box-shadow 0.06s ease;
+        }
+        .white-key:hover {
+            background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 85%, #cbd5e1 100%);
+        }
+        .white-key.active {
+            background: linear-gradient(180deg, #e0e7ff 0%, #c7d2fe 70%, #818cf8 100%);
+            transform: translateY(3px);
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), inset 0 2px 4px rgba(0, 0, 0, 0.15);
+        }
+
+        .black-key {
+            background: linear-gradient(180deg, #334155 0%, #0f172a 85%, #020617 100%);
+            box-shadow: 0 5px 8px rgba(0, 0, 0, 0.45), inset 0 -3px 4px rgba(255, 255, 255, 0.1);
+            transition: transform 0.06s ease, background 0.06s ease, box-shadow 0.06s ease;
+        }
+        .black-key:hover {
+            background: linear-gradient(180deg, #475569 0%, #1e293b 85%, #0f172a 100%);
+        }
+        .black-key.active {
+            background: linear-gradient(180deg, #6366f1 0%, #4338ca 85%, #312e81 100%);
+            transform: translateY(2px);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+        }
+
+        /* 簡譜顯示區的捲動條美化 */
+        .score-scroll::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        .score-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.4);
+            border-radius: 9999px;
+        }
+        .score-scroll::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.5);
+            border-radius: 9999px;
+        }
+        .score-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(99, 102, 241, 0.8);
+        }
+
+        /* 當前演奏音符高亮動畫 */
+        .note-token {
+            transition: all 0.12s ease;
+        }
+        .note-token.playing {
+            background-color: #6366f1;
+            color: #ffffff;
+            transform: scale(1.18);
+            box-shadow: 0 0 12px rgba(99, 102, 241, 0.8);
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-between p-3 sm:p-6">
+
+    <!-- 頂部標題與狀態列 -->
+    <header class="w-full max-w-5xl flex flex-col sm:flex-row items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-xl sm:text-2xl font-bold tracking-tight bg-gradient-to-r from-indigo-300 via-white to-purple-300 bg-clip-text text-transparent">
+                    數字譜鋼琴 · 自動演出
+                </h1>
+                <p class="text-xs text-slate-400">支援滑鼠、觸控、電腦鍵盤演奏與簡譜自動播放</p>
+            </div>
+        </div>
+
+        <!-- 音色與鍵盤提示開關 -->
+        <div class="flex items-center gap-2 bg-slate-900/80 border border-slate-800 rounded-xl p-1.5">
+            <select id="toneSelect" class="bg-slate-800 text-slate-200 text-xs sm:text-sm rounded-lg px-2.5 py-1.5 border border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                <option value="piano">🎹 溫暖鋼琴</option>
+                <option value="musicbox">🎶 八音盒</option>
+                <option value="synth">✨ 柔美合成器</option>
+            </select>
+            <button id="toggleLabelsBtn" class="text-xs sm:text-sm px-2.5 py-1.5 rounded-lg bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600/30 transition">
+                隱藏提示
+            </button>
+        </div>
+    </header>
+
+    <!-- 主要控制面板與樂譜區 -->
+    <main class="w-full max-w-5xl flex-1 flex flex-col gap-4 justify-center">
+
+        <!-- 樂譜選擇與控制列 -->
+        <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl backdrop-blur-sm">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-4">
+                <!-- 曲目選擇 -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-medium text-slate-400 mr-1">預設曲目：</span>
+                    <button data-song="twinkle" class="song-btn text-xs sm:text-sm px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-medium shadow-md shadow-indigo-500/20 transition hover:bg-indigo-500">
+                        小星星
+                    </button>
+                    <button data-song="ode" class="song-btn text-xs sm:text-sm px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
+                        歡樂頌
+                    </button>
+                    <button data-song="tigers" class="song-btn text-xs sm:text-sm px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
+                        兩隻老虎
+                    </button>
+                    <button data-song="birthday" class="song-btn text-xs sm:text-sm px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
+                        生日快樂
+                    </button>
+                </div>
+
+                <!-- 播放控制與速度 -->
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-2 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">
+                        <span class="text-xs text-slate-400">速度</span>
+                        <input id="bpmSlider" type="range" min="60" max="220" value="120" class="w-20 sm:w-24 accent-indigo-500 cursor-pointer">
+                        <span id="bpmValue" class="text-xs font-mono text-indigo-300 w-12 text-right">120 BPM</span>
+                    </div>
+
+                    <button id="playBtn" class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white text-sm font-semibold shadow-lg shadow-indigo-500/30 transition active:scale-95">
+                        <svg id="playIcon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M8 5v14l11-7z"/>
+                        </svg>
+                        <span id="playBtnText">自動演出</span>
+                    </button>
+
+                    <button id="stopBtn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium border border-slate-700 transition active:scale-95 disabled:opacity-40" disabled>
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                            <rect x="6" y="6" width="12" height="12" rx="1"/>
+                        </svg>
+                        停止
+                    </button>
+                </div>
+            </div>
+
+            <!-- 即時跟隨簡譜顯示區 -->
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3 mb-3">
+                <div class="flex items-center justify-between mb-2">
+                    <span id="currentSongTitle" class="text-xs font-semibold text-indigo-300">目前樂譜：小星星</span>
+                    <span id="statusIndicator" class="text-xs text-slate-400 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-slate-600" id="statusDot"></span>
+                        就緒
+                    </span>
+                </div>
+                <div id="scoreDisplay" class="score-scroll flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1 text-sm sm:text-base font-mono">
+                    <!-- 動態生成音符方塊 -->
+                </div>
+            </div>
+
+            <!-- 自訂數字譜輸入折疊區 -->
+            <details class="group">
+                <summary class="text-xs text-slate-400 hover:text-indigo-300 cursor-pointer flex items-center gap-1.5 list-none select-none w-fit">
+                    <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                    </svg>
+                    自訂 / 編輯數字譜（支援 1-7 中音、1'-7' 高音、0 休止符、- 延長拍）
+                </summary>
+                <div class="mt-2.5 flex flex-col sm:flex-row gap-2">
+                    <textarea id="customScoreInput" rows="2" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs sm:text-sm font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 placeholder-slate-600" placeholder="例如：1 1 5 5 6 6 5 - 4 4 3 3 2 2 1 -"></textarea>
+                    <button id="applyScoreBtn" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white text-xs sm:text-sm font-medium border border-slate-700 transition self-end sm:self-stretch">
+                        載入樂譜
+                    </button>
+                </div>
+            </details>
+        </section>
+
+        <!-- 鋼琴鍵盤區域 -->
+        <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-2xl overflow-x-auto score-scroll">
+            <div class="relative mx-auto min-w-[640px] max-w-4xl h-48 sm:h-60 flex" id="pianoContainer">
+                <!-- 白鍵與黑鍵將由 JavaScript 動態生成 -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 底部提示 -->
+    <footer class="w-full max-w-5xl mt-4 text-center text-xs text-slate-500">
+        電腦鍵盤彈奏對照：中音區 <span class="text-slate-400 font-mono">A S D F G H J</span> (1-7) ｜ 高音區 <span class="text-slate-400 font-mono">K L ; '</span> 或 <span class="text-slate-400 font-mono">Q W E R T Y U</span> ｜ 黑鍵 <span class="text-slate-400 font-mono">W E / T Y U</span>
+    </footer>
+
+    <!-- 自訂訊息提示框（取代 alert） -->
+    <div id="toast" class="fixed bottom-6 right-6 bg-slate-800 border border-indigo-500/40 text-slate-100 text-sm px-4 py-2.5 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-all duration-300 translate-y-2 z-50">
+        訊息內容
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 音符資料定義（C4 至 C6，兩個八度共 15 個白鍵與 10 個黑鍵）
+        // ==========================================
+        const KEYS = [
+            // 中音八度 (C4 - B4)
+            { id: '1',   label: '1',   note: 'C4',  freq: 261.63, type: 'white', kbd: 'A' },
+            { id: '1#',  label: '#1',  note: 'C#4', freq: 277.18, type: 'black', kbd: 'W', after: 0 },
+            { id: '2',   label: '2',   note: 'D4',  freq: 293.66, type: 'white', kbd: 'S' },
+            { id: '2#',  label: '#2',  note: 'D#4', freq: 311.13, type: 'black', kbd: 'E', after: 1 },
+            { id: '3',   label: '3',   note: 'E4',  freq: 329.63, type: 'white', kbd: 'D' },
+            { id: '4',   label: '4',   note: 'F4',  freq: 349.23, type: 'white', kbd: 'F' },
+            { id: '4#',  label: '#4',  note: 'F#4', freq: 369.99, type: 'black', kbd: 'T', after: 3 },
+            { id: '5',   label: '5',   note: 'G4',  freq: 392.00, type: 'white', kbd: 'G' },
+            { id: '5#',  label: '#5',  note: 'G#4', freq: 415.30, type: 'black', kbd: 'Y', after: 4 },
+            { id: '6',   label: '6',   note: 'A4',  freq: 440.00, type: 'white', kbd: 'H' },
+            { id: '6#',  label: '#6',  note: 'A#4', freq: 466.16, type: 'black', kbd: 'U', after: 5 },
+            { id: '7',   label: '7',   note: 'B4',  freq: 493.88, type: 'white', kbd: 'J' },
+            // 高音八度 (C5 - B5) + C6
+            { id: "1'",  label: "1̇",   note: 'C5',  freq: 523.25, type: 'white', kbd: 'K' },
+            { id: "1'#", label: "#1̇",  note: 'C#5', freq: 554.37, type: 'black', kbd: 'O', after: 7 },
+            { id: "2'",  label: "2̇",   note: 'D5',  freq: 587.33, type: 'white', kbd: 'L' },
+            { id: "2'#", label: "#2̇",  note: 'D#5', freq: 622.25, type: 'black', kbd: 'P', after: 8 },
+            { id: "3'",  label: "3̇",   note: 'E5',  freq: 659.25, type: 'white', kbd: ';' },
+            { id: "4'",  label: "4̇",   note: 'F5',  freq: 698.46, type: 'white', kbd: "'" },
+            { id: "4'#", label: "#4̇",  note: 'F#5', freq: 739.99, type: 'black', kbd: ']', after: 10 },
+            { id: "5'",  label: "5̇",   note: 'G5',  freq: 783.99, type: 'white', kbd: 'Z' },
+            { id: "5'#", label: "#5̇",  note: 'G#5', freq: 830.61, type: 'black', kbd: '',  after: 11 },
+            { id: "6'",  label: "6̇",   note: 'A5',  freq: 880.00, type: 'white', kbd: 'X' },
+            { id: "6'#", label: "#6̇",  note: 'A#5', freq: 932.33, type: 'black', kbd: '',  after: 12 },
+            { id: "7'",  label: "7̇",   note: 'B5',  freq: 987.77, type: 'white', kbd: 'C' },
+            { id: "1''", label: "1̈",   note: 'C6',  freq: 1046.50, type: 'white', kbd: 'V' },
+        ];
+
+        // 預設經典數字簡譜庫
+        const SONGS = {
+            twinkle: {
+                title: '小星星 (Twinkle Twinkle Little Star)',
+                bpm: 120,
+                score: '1 1 5 5 6 6 5 - 4 4 3 3 2 2 1 - 5 5 4 4 3 3 2 - 5 5 4 4 3 3 2 - 1 1 5 5 6 6 5 - 4 4 3 3 2 2 1 -'
+            },
+            ode: {
+                title: '歡樂頌 (Ode to Joy)',
+                bpm: 130,
+                score: '3 3 4 5 5 4 3 2 1 1 2 3 3 - 2 2 - 3 3 4 5 5 4 3 2 1 1 2 3 2 - 1 1 - 2 2 3 1 2 3 4 3 1 2 3 4 3 2 1 2 5 0 3 3 4 5 5 4 3 2 1 1 2 3 2 - 1 1 -'
+            },
+            tigers: {
+                title: '兩隻老虎 (Frère Jacques)',
+                bpm: 135,
+                score: '1 2 3 1 1 2 3 1 3 4 5 - 3 4 5 - 5 6 5 4 3 1 5 6 5 4 3 1 2 5 1 - 2 5 1 -'
+            },
+            birthday: {
+                title: '生日快樂 (Happy Birthday)',
+                bpm: 125,
+                score: "5 5 6 5 1' 7 - 5 5 6 5 2' 1' - 5 5 5' 3' 1' 7 6 - 4' 4' 3' 1' 2' 1' -"
+            }
+        };
+
+        // 狀態變數
+        let audioCtx = null;
+        let showLabels = true;
+        let isPlaying = false;
+        let playTimers = [];
+        let currentTokens = [];
+        let activeKeyMap = new Map(); // 儲存每個音符對應的 DOM 元素
+        let keyById = new Map();
+        let keyByKbd = new Map();
+
+        // ==========================================
+        // 2. 初始化 Web Audio API 與音色合成器
+        // ==========================================
+        function ensureAudioContext() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playNoteSound(freq, durationSec = 0.6) {
+            ensureAudioContext();
+            const now = audioCtx.currentTime;
+            const tone = document.getElementById('toneSelect').value;
+
+            const masterGain = audioCtx.createGain();
+            masterGain.connect(audioCtx.destination);
+
+            if (tone === 'piano') {
+                // 模擬溫暖鋼琴：基音 + 泛音 + 低通濾波器
+                const osc1 = audioCtx.createOscillator();
+                const osc2 = audioCtx.createOscillator();
+                const filter = audioCtx.createBiquadFilter();
+
+                osc1.type = 'triangle';
+                osc1.frequency.setValueAtTime(freq, now);
+
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(freq * 2, now);
+
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(2200, now);
+                filter.frequency.exponentialRampToValueAtTime(450, now + durationSec + 0.5);
+
+                const gain2 = audioCtx.createGain();
+                gain2.gain.setValueAtTime(0.18, now);
+
+                osc1.connect(filter);
+                osc2.connect(gain2);
+                gain2.connect(filter);
+                filter.connect(masterGain);
+
+                masterGain.gain.setValueAtTime(0.001, now);
+                masterGain.gain.linearRampToValueAtTime(0.45, now + 0.015);
+                masterGain.gain.exponentialRampToValueAtTime(0.001, now + Math.max(durationSec, 0.85));
+
+                osc1.start(now);
+                osc2.start(now);
+                osc1.stop(now + Math.max(durationSec, 0.9));
+                osc2.stop(now + Math.max(durationSec, 0.9));
+            } else if (tone === 'musicbox') {
+                // 八音盒：清脆正弦波 + 高頻泛音
+                const osc = audioCtx.createOscillator();
+                const overtone = audioCtx.createOscillator();
+                const oGain = audioCtx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+                overtone.type = 'sine';
+                overtone.frequency.setValueAtTime(freq * 3, now);
+                oGain.gain.setValueAtTime(0.12, now);
+
+                osc.connect(masterGain);
+                overtone.connect(oGain);
+                oGain.connect(masterGain);
+
+                masterGain.gain.setValueAtTime(0.001, now);
+                masterGain.gain.linearRampToValueAtTime(0.35, now + 0.005);
+                masterGain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+
+                osc.start(now);
+                overtone.start(now);
+                osc.stop(now + 1.25);
+                overtone.stop(now + 1.25);
+            } else {
+                // 柔美合成器
+                const osc = audioCtx.createOscillator();
+                const filter = audioCtx.createBiquadFilter();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(freq, now);
+
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(900, now);
+
+                osc.connect(filter);
+                filter.connect(masterGain);
+
+                masterGain.gain.setValueAtTime(0.001, now);
+                masterGain.gain.linearRampToValueAtTime(0.22, now + 0.04);
+                masterGain.gain.exponentialRampToValueAtTime(0.001, now + durationSec + 0.4);
+
+                osc.start(now);
+                osc.stop(now + durationSec + 0.45);
+            }
+        }
+
+        // ==========================================
+        // 3. 動態建立鋼琴鍵盤 DOM
+        // ==========================================
+        function buildPiano() {
+            const container = document.getElementById('pianoContainer');
+            container.innerHTML = '';
+            const whiteKeys = KEYS.filter(k => k.type === 'white');
+            const whiteWidthPercent = 100 / whiteKeys.length;
+
+            // 先建立所有白鍵
+            whiteKeys.forEach((k) => {
+                const el = document.createElement('button');
+                el.type = 'button';
+                el.className = 'white-key relative h-full border border-slate-300 rounded-b-xl flex flex-col justify-end items-center pb-3 cursor-pointer focus:outline-none';
+                el.style.width = `${whiteWidthPercent}%`;
+                el.dataset.keyId = k.id;
+
+                el.innerHTML = `
+                    <span class="key-label text-base sm:text-lg font-bold text-slate-700 leading-none mb-1">${k.label}</span>
+                    <span class="key-label text-[10px] font-medium text-slate-400 uppercase">${k.kbd}</span>
+                `;
+
+                attachKeyEvents(el, k);
+                container.appendChild(el);
+                activeKeyMap.set(k.id, el);
+                keyById.set(k.id, k);
+                if (k.kbd) keyByKbd.set(k.kbd.toUpperCase(), k);
+            });
+
+            // 再疊加所有黑鍵
+            KEYS.filter(k => k.type === 'black').forEach((k) => {
+                const el = document.createElement('button');
+                el.type = 'button';
+                el.className = 'black-key absolute top-0 h-[60%] rounded-b-lg z-10 flex flex-col justify-end items-center pb-2 cursor-pointer focus:outline-none';
+                const blackWidth = whiteWidthPercent * 0.62;
+                el.style.width = `${blackWidth}%`;
+                el.style.left = `${(k.after + 1) * whiteWidthPercent - blackWidth / 2}%`;
+                el.dataset.keyId = k.id;
+
+                el.innerHTML = `
+                    <span class="key-label text-[10px] font-semibold text-slate-300 leading-none mb-0.5">${k.label}</span>
+                    <span class="key-label text-[9px] text-slate-500 uppercase">${k.kbd}</span>
+                `;
+
+                attachKeyEvents(el, k);
+                container.appendChild(el);
+                activeKeyMap.set(k.id, el);
+                keyById.set(k.id, k);
+                if (k.kbd) keyByKbd.set(k.kbd.toUpperCase(), k);
+            });
+        }
+
+        function attachKeyEvents(el, keyData) {
+            const trigger = (e) => {
+                e.preventDefault();
+                triggerVisualKey(keyData.id, 300);
+                playNoteSound(keyData.freq, 0.7);
+            };
+            el.addEventListener('pointerdown', trigger);
+        }
+
+        function triggerVisualKey(keyId, durationMs = 260) {
+            const el = activeKeyMap.get(keyId);
+            if (!el) return;
+            el.classList.add('active');
+            setTimeout(() => {
+                el.classList.remove('active');
+            }, durationMs);
+        }
+
+        // ==========================================
+        // 4. 簡譜解析與畫面渲染
+        // ==========================================
+        function parseScore(scoreText) {
+            return scoreText
+                .trim()
+                .split(/\s+/)
+                .filter(Boolean);
+        }
+
+        function renderScore(title, scoreText) {
+            document.getElementById('currentSongTitle').textContent = `目前樂譜：${title}`;
+            document.getElementById('customScoreInput').value = scoreText;
+            currentTokens = parseScore(scoreText);
+
+            const display = document.getElementById('scoreDisplay');
+            display.innerHTML = '';
+
+            currentTokens.forEach((token, idx) => {
+                const span = document.createElement('span');
+                span.className = 'note-token inline-flex items-center justify-center min-w-[1.85rem] h-8 px-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-200 font-semibold';
+                if (token === '-' || token === '0') {
+                    span.classList.add('text-slate-500');
+                }
+                span.textContent = token;
+                span.dataset.index = idx;
+                display.appendChild(span);
+            });
+        }
+
+        // ==========================================
+        // 5. 自動演出引擎
+        // ==========================================
+        function stopPlayback() {
+            playTimers.forEach(id => clearTimeout(id));
+            playTimers = [];
+            isPlaying = false;
+
+            document.querySelectorAll('.note-token.playing').forEach(el => el.classList.remove('playing'));
+            document.querySelectorAll('.active').forEach(el => el.classList.remove('active'));
+
+            document.getElementById('playBtnText').textContent = '自動演出';
+            document.getElementById('playIcon').innerHTML = '<path d="M8 5v14l11-7z"/>';
+            document.getElementById('stopBtn').disabled = true;
+            document.getElementById('statusIndicator').innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-600"></span> 就緒';
+        }
+
+        function startPlayback() {
+            if (isPlaying) {
+                stopPlayback();
+                return;
+            }
+            if (currentTokens.length === 0) {
+                showToast('請先輸入或選擇一首樂譜！');
+                return;
+            }
+
+            ensureAudioContext();
+            isPlaying = true;
+            document.getElementById('playBtnText').textContent = '暫停 / 停止';
+            document.getElementById('playIcon').innerHTML = '<rect x="6" y="6" width="12" height="12" rx="1"/>';
+            document.getElementById('stopBtn').disabled = false;
+            document.getElementById('statusIndicator').innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> 自動演奏中';
+
+            const bpm = parseInt(document.getElementById('bpmSlider').value, 10) || 120;
+            const beatMs = (60 / bpm) * 1000;
+            const scoreEls = document.querySelectorAll('#scoreDisplay .note-token');
+
+            let elapsed = 0;
+            currentTokens.forEach((token, idx) => {
+                // 計算該音符後面有幾個 '-' 延長符號
+                let holdBeats = 1;
+                if (token !== '-' && token !== '0') {
+                    let lookAhead = idx + 1;
+                    while (lookAhead < currentTokens.length && currentTokens[lookAhead] === '-') {
+                        holdBeats++;
+                        lookAhead++;
+                    }
+                }
+
+                const timerId = setTimeout(() => {
+                    if (!isPlaying) return;
+
+                    // 更新簡譜高亮
+                    scoreEls.forEach(el => el.classList.remove('playing'));
+                    const currentEl = scoreEls[idx];
+                    if (currentEl) {
+                        currentEl.classList.add('playing');
+                        currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    }
+
+                    // 播放音符
+                    const keyData = keyById.get(token);
+                    if (keyData) {
+                        const durationSec = (holdBeats * beatMs) / 1000;
+                        playNoteSound(keyData.freq, durationSec);
+                        triggerVisualKey(keyData.id, Math.max(beatMs * 0.85, 220));
+                    }
+                }, elapsed);
+
+                playTimers.push(timerId);
+                elapsed += beatMs;
+            });
+
+            // 演出結束還原狀態
+            const endTimer = setTimeout(() => {
+                stopPlayback();
+                showToast('自動演出完畢！');
+            }, elapsed + 200);
+            playTimers.push(endTimer);
+        }
+
+        // ==========================================
+        // 6. UI 提示與事件綁定
+        // ==========================================
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 2200);
+        }
+
+        function initEvents() {
+            // 播放與停止
+            document.getElementById('playBtn').addEventListener('click', startPlayback);
+            document.getElementById('stopBtn').addEventListener('click', stopPlayback);
+
+            // 速度調整
+            const bpmSlider = document.getElementById('bpmSlider');
+            const bpmValue = document.getElementById('bpmValue');
+            bpmSlider.addEventListener('input', (e) => {
+                bpmValue.textContent = `${e.target.value} BPM`;
+            });
+
+            // 切換預設曲目
+            document.querySelectorAll('.song-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    stopPlayback();
+                    document.querySelectorAll('.song-btn').forEach(b => {
+                        b.className = 'song-btn text-xs sm:text-sm px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+                    });
+                    btn.className = 'song-btn text-xs sm:text-sm px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-medium shadow-md shadow-indigo-500/20 transition hover:bg-indigo-500';
+
+                    const song = SONGS[btn.dataset.song];
+                    if (song) {
+                        bpmSlider.value = song.bpm;
+                        bpmValue.textContent = `${song.bpm} BPM`;
+                        renderScore(song.title, song.score);
+                    }
+                });
+            });
+
+            // 套用自訂樂譜
+            document.getElementById('applyScoreBtn').addEventListener('click', () => {
+                stopPlayback();
+                const text = document.getElementById('customScoreInput').value.trim();
+                if (!text) {
+                    showToast('請輸入數字簡譜內容！');
+                    return;
+                }
+                renderScore('自訂數字譜', text);
+                showToast('已載入自訂數字譜');
+            });
+
+            // 顯示/隱藏琴鍵標籤
+            document.getElementById('toggleLabelsBtn').addEventListener('click', (e) => {
+                showLabels = !showLabels;
+                document.querySelectorAll('.key-label').forEach(el => {
+                    el.style.opacity = showLabels ? '1' : '0';
+                });
+                e.target.textContent = showLabels ? '隱藏提示' : '顯示提示';
+            });
+
+            // 電腦鍵盤彈奏
+            const pressedKeys = new Set();
+            window.addEventListener('keydown', (e) => {
+                if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+                const keyChar = e.key.toUpperCase();
+                if (pressedKeys.has(keyChar)) return;
+                const keyData = keyByKbd.get(keyChar);
+                if (keyData) {
+                    pressedKeys.add(keyChar);
+                    playNoteSound(keyData.freq, 0.7);
+                    triggerVisualKey(keyData.id, 280);
+                }
+            });
+            window.addEventListener('keyup', (e) => {
+                pressedKeys.delete(e.key.toUpperCase());
+            });
+        }
+
+        // 啟動應用程式
+        window.addEventListener('load', () => {
+            buildPiano();
+            initEvents();
+            renderScore(SONGS.twinkle.title, SONGS.twinkle.score);
+        });
+    </script>
+</body>
+</html>

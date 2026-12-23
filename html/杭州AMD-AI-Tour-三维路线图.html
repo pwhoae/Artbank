@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>杭州 AMD AI Tour · 三维参访路线图</title>
+<style>
+  :root{
+    --bg:#eef2f7; --panel:#ffffff; --ink:#16243a; --ink2:#5b6c85; --ink3:#8b9bb2;
+    --line:#e2e8f0; --shadow:0 10px 34px rgba(22,36,58,.10);
+    --gold:#e0a526; --coral:#e2545b;
+    --d1:#2f9fe0; --d2:#8b6bd8; --d3:#1fb68a; --d4:#ef8b3c; --d5:#e05b9a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink);overflow:hidden}
+  .app{display:flex;flex-direction:column;height:100vh}
+
+  /* Header */
+  header{height:66px;flex:none;background:linear-gradient(105deg,#14263f 0%,#1d3557 58%,#244a6e 100%);
+    display:flex;align-items:center;gap:18px;padding:0 22px;color:#fff;box-shadow:0 4px 18px rgba(14,28,48,.22);z-index:5}
+  .brand{display:flex;align-items:center;gap:13px;min-width:0}
+  .logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(145deg,#3ba7e8,#1c6fb5);
+    display:grid;place-items:center;box-shadow:0 4px 12px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.35);flex:none}
+  .logo svg{width:22px;height:22px}
+  h1{font-size:17px;font-weight:700;letter-spacing:.4px;white-space:nowrap}
+  .sub{font-size:11px;color:#a9c6e4;margin-top:2px;letter-spacing:.3px}
+  .hspacer{flex:1}
+  .toolbar{display:flex;align-items:center;gap:8px}
+  .btn{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#eaf3fc;
+    padding:7px 12px;border-radius:8px;font-size:12px;cursor:pointer;transition:.18s;white-space:nowrap;font-family:inherit}
+  .btn:hover{background:rgba(255,255,255,.18)}
+  .btn.active{background:#fff;color:#1b3658;border-color:#fff;font-weight:600}
+  .btn.play{background:linear-gradient(135deg,#f0b840,#e09622);color:#1d2b3a;border-color:#f6c866;font-weight:700}
+  .btn.play:hover{filter:brightness(1.06)}
+  .sep{width:1px;height:22px;background:rgba(255,255,255,.2);margin:0 3px}
+
+  /* Main */
+  .main{flex:1;display:flex;min-height:0}
+  .stage{position:relative;flex:1;min-width:0;background:
+    radial-gradient(1200px 700px at 46% 38%,#f9fbfe 0%,#e9eff7 55%,#dde6f1 100%);overflow:hidden}
+  canvas{display:block;width:100%;height:100%;cursor:grab}
+  canvas:active{cursor:grabbing}
+
+  /* Floating overlays on stage */
+  .stage-top{position:absolute;top:16px;left:18px;display:flex;flex-direction:column;gap:10px;pointer-events:none}
+  .titlecard{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border:1px solid var(--line);
+    border-radius:12px;padding:12px 16px;box-shadow:var(--shadow);pointer-events:auto;max-width:340px}
+  .titlecard .kicker{font-size:10px;font-weight:700;letter-spacing:1.4px;color:#2f9fe0;text-transform:uppercase}
+  .titlecard h2{font-size:16px;margin:4px 0 3px;font-weight:800}
+  .titlecard p{font-size:11px;color:var(--ink2);line-height:1.55}
+  .daybar{display:flex;gap:6px;flex-wrap:wrap;pointer-events:auto}
+  .chip{background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:999px;padding:6px 12px;
+    font-size:11.5px;color:var(--ink2);cursor:pointer;box-shadow:0 3px 10px rgba(22,36,58,.07);transition:.16s;font-weight:600}
+  .chip:hover{transform:translateY(-1px)}
+  .chip .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+  .chip.active{color:#fff;border-color:transparent}
+  .chip.active[data-day="all"]{background:#1d3557}
+  .chip.active[data-day="1"]{background:var(--d1)} .chip.active[data-day="2"]{background:var(--d2)}
+  .chip.active[data-day="3"]{background:var(--d3)} .chip.active[data-day="4"]{background:var(--d4)}
+  .chip.active[data-day="5"]{background:var(--d5)}
+
+  .stage-bottom{position:absolute;left:18px;bottom:16px;display:flex;align-items:flex-end;gap:12px;pointer-events:none}
+  .compass{width:66px;height:66px;background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:50%;
+    box-shadow:var(--shadow);position:relative;pointer-events:auto}
+  .compass svg{width:100%;height:100%}
+  .hint{background:rgba(255,255,255,.88);border:1px solid var(--line);border-radius:9px;padding:7px 11px;
+    font-size:10.5px;color:var(--ink2);box-shadow:var(--shadow);line-height:1.6}
+  .hint b{color:var(--ink)}
+  .playbar{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:rgba(20,38,63,.9);
+    color:#dceaf8;border-radius:10px;padding:8px 14px;display:flex;align-items:center;gap:10px;font-size:11px;
+    box-shadow:var(--shadow);opacity:0;transition:.25s;pointer-events:none}
+  .playbar.show{opacity:1}
+  .playbar .track{width:170px;height:4px;background:rgba(255,255,255,.2);border-radius:99px;overflow:hidden}
+  .playbar .fill{height:100%;width:0;background:linear-gradient(90deg,#4fc3f7,#f5c451);border-radius:99px}
+  .playbar .lbl{min-width:120px;white-space:nowrap}
+
+  /* Sidebar */
+  aside{width:330px;flex:none;background:var(--panel);border-left:1px solid var(--line);
+    display:flex;flex-direction:column;overflow:hidden;z-index:4}
+  .scroll{overflow-y:auto;flex:1;padding:16px 16px 20px}
+  .scroll::-webkit-scrollbar{width:6px}
+  .scroll::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:99px}
+  .sect{font-size:10.5px;font-weight:800;letter-spacing:1.3px;color:var(--ink3);text-transform:uppercase;
+    margin:4px 0 10px;display:flex;align-items:center;gap:8px}
+  .sect:after{content:"";flex:1;height:1px;background:var(--line)}
+  .sect:not(:first-child){margin-top:20px}
+
+  /* Detail card */
+  .detail{border:1px solid var(--line);border-radius:12px;padding:14px;background:linear-gradient(160deg,#fbfdff,#f2f6fb)}
+  .detail .top{display:flex;align-items:center;gap:10px}
+  .num{width:30px;height:30px;border-radius:9px;color:#fff;font-weight:800;font-size:13px;display:grid;place-items:center;flex:none;box-shadow:0 3px 8px rgba(0,0,0,.12)}
+  .detail h3{font-size:14px;font-weight:800;line-height:1.3}
+  .detail .en{font-size:10.5px;color:var(--ink3);margin-top:2px}
+  .badge{display:inline-block;font-size:10px;padding:2px 7px;border-radius:99px;font-weight:700;margin-top:9px}
+  .detail .meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px;font-size:10.5px;color:var(--ink2)}
+  .detail .meta span{background:#e9eff7;border-radius:6px;padding:3px 8px}
+  .detail p{font-size:11.5px;color:var(--ink2);line-height:1.65;margin-top:10px}
+  .detail .addr{font-size:10.5px;color:var(--ink3);margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+
+  /* Legend */
+  .legend{display:grid;grid-template-columns:1fr 1fr;gap:7px 10px}
+  .lg{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--ink2)}
+  .lg .sw{width:16px;height:4px;border-radius:3px;flex:none}
+  .lg.star .sw{width:14px;height:14px;border-radius:4px;display:grid;place-items:center;color:#fff;font-size:9px}
+  .lg.dash .sw{background:none;border-top:2px dashed #9fb0c6;height:0}
+  .lg.full{grid-column:1/-1}
+
+  /* Itinerary */
+  .daygrp{margin-bottom:13px}
+  .dayhdr{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:800;margin-bottom:6px}
+  .dayhdr .bar{width:4px;height:14px;border-radius:3px}
+  .dayhdr .date{font-weight:600;color:var(--ink3);font-size:10.5px}
+  .row{display:flex;align-items:flex-start;gap:9px;padding:6px 8px;border-radius:8px;cursor:pointer;transition:.14s}
+  .row:hover{background:#f1f5fa}
+  .row.sel{background:#eaf1fb;box-shadow:inset 0 0 0 1px #c9dcf5}
+  .row .rn{width:20px;height:20px;border-radius:6px;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;flex:none;margin-top:1px}
+  .row .rt{font-size:11.5px;font-weight:600;line-height:1.35}
+  .row .rs{font-size:10px;color:var(--ink3);margin-top:1px}
+  .row .star{font-size:10px;margin-left:3px}
+  .keyhint{font-size:10px;color:var(--ink3);line-height:1.6;margin-top:6px}
+  .keyhint b{color:var(--gold)}
+  footer{flex:none;height:30px;background:#f7f9fc;border-top:1px solid var(--line);display:flex;align-items:center;
+    justify-content:space-between;padding:0 18px;font-size:10px;color:var(--ink3)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2 3 7l9 5 9-5-9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg></div>
+      <div><h1>杭州 AMD AI Tour · 三维参访路线图</h1>
+        <div class="sub">HANGZHOU AMD AI TOUR · 3D ROUTE MAP &nbsp;|&nbsp; 2026.12.15 – 12.19</div></div>
+    </div>
+    <div class="hspacer"></div>
+    <div class="toolbar">
+      <button class="btn active" data-view="iso">等轴测</button>
+      <button class="btn" data-view="top">俯视</button>
+      <button class="btn" data-view="sw">西南视角</button>
+      <div class="sep"></div>
+      <button class="btn active" id="lblBtn">标签</button>
+      <button class="btn play" id="playBtn">▶ 播放路线</button>
+      <button class="btn" id="resetBtn">重置视角</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="stage" id="stage">
+      <canvas id="cv"></canvas>
+      <div class="stage-top">
+        <div class="titlecard">
+          <div class="kicker">5 DAYS · 15 NODES · 2 KEY HUBS</div>
+          <h2>以原路线为骨架 · 双核心锚点</h2>
+          <p>金色 <b>杭州新天地诺富特酒店</b> 为全程住宿基地与出发/返回原点；珊瑚红 <b>湖滨银泰 in77</b> 为西湖湖滨商业与文化交流枢纽。实线为当日路线，虚线为跨日转场。</p>
+        </div>
+        <div class="daybar" id="daybar"></div>
+      </div>
+      <div class="stage-bottom">
+        <div class="compass"><svg viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="46" fill="none" stroke="#dbe3ee" stroke-width="1"/>
+          <g id="needle"><polygon points="50,12 57,50 50,44 43,50" fill="#e2545b"/><polygon points="50,88 57,50 50,56 43,50" fill="#9fb0c6"/>
+            <circle cx="50" cy="50" r="3.5" fill="#1d3557"/></g>
+          <text x="50" y="10" text-anchor="middle" font-size="9" font-weight="700" fill="#16243a">N</text>
+          <text x="50" y="98" text-anchor="middle" font-size="8" fill="#8b9bb2">S</text>
+          <text x="94" y="53" text-anchor="middle" font-size="8" fill="#8b9bb2">E</text>
+          <text x="6" y="53" text-anchor="middle" font-size="8" fill="#8b9bb2">W</text>
+        </svg></div>
+        <div class="hint"><b>拖拽</b> 旋转视角 · <b>滚轮</b> 缩放 · <b>点击标记</b> 查看详情</div>
+      </div>
+      <div class="playbar" id="playbar"><div class="lbl" id="playlbl">准备出发</div><div class="track"><div class="fill" id="playfill"></div></div></div>
+    </div>
+
+    <aside>
+      <div class="scroll">
+        <div class="sect">地点详情 · LOCATION DETAIL</div>
+        <div class="detail" id="detail"></div>
+
+        <div class="sect">图例 · LEGEND</div>
+        <div class="legend">
+          <div class="lg star full"><span class="sw" style="background:linear-gradient(135deg,#f6c866,#d9961e)">★</span>关键地点：住宿基地 / 商业枢纽</div>
+          <div class="lg"><span class="sw" style="background:var(--d1)"></span>Day 1 · 12/15</div>
+          <div class="lg"><span class="sw" style="background:var(--d2)"></span>Day 2 · 12/16</div>
+          <div class="lg"><span class="sw" style="background:var(--d3)"></span>Day 3 · 12/17</div>
+          <div class="lg"><span class="sw" style="background:var(--d4)"></span>Day 4 · 12/18</div>
+          <div class="lg"><span class="sw" style="background:var(--d5)"></span>Day 5 · 12/19</div>
+          <div class="lg dash full"><span class="sw"></span>跨日转场 / 返回住宿基地</div>
+          <div class="lg full"><span class="sw" style="background:#7ec8e8;height:8px;border-radius:3px"></span>西湖 · 钱塘江 &nbsp;&nbsp;<span class="sw" style="background:#a9c79b;height:8px;border-radius:3px"></span>西部群山</div>
+        </div>
+
+        <div class="sect">逐日行程 · ITINERARY</div>
+        <div id="itinerary"></div>
+        <div class="keyhint"><b>★ 整合说明：</b>以「原杭州行程」14 个参访点为路线基础，新增整合 <b>杭州新天地诺富特酒店</b>（住宿/起讫点）与 <b>杭州湖滨银泰 in77</b>（并入 Day 5 西湖商圈/河坊街），共 15 个三维节点。</div>
+      </div>
+    </aside>
+  </div>
+  <footer><span>数据依据：[Hangzhou Trip] 原杭州行程.txt · 整合 杭州新天地诺富特酒店 / 湖滨银泰 in77</span><span>示意图：位置按真实城区相对方位布局，非精确测绘</span></footer>
+</div>
+
+<script>
+/* =================== DATA =================== */
+const DAYCOL = {0:'#e0a526',1:'#2f9fe0',2:'#8b6bd8',3:'#1fb68a',4:'#ef8b3c',5:'#e05b9a'};
+const DAYNAME = {1:'Day 1',2:'Day 2',3:'Day 3',4:'Day 4',5:'Day 5'};
+// x = east km, z = south km (origin = West Lake centre)
+const stops = [
+ {id:0,num:'H',day:0,key:true,kind:'hotel',h:3.5,
+  cn:'杭州新天地诺富特酒店',en:'Novotel Hangzhou New TianDi',
+  time:'全程住宿基地',cat:'★ 起讫 / 住宿基地',x:3.9,z:-5.9,
+  desc:'位于拱墅区东新路 666 号西悦生活广场 B 座，临近地铁 3 / 4 / 5 号线。作为本次参访的住宿大本营，每日由此出发并返回，构成整条路线的空间原点。',
+  addr:'拱墅区东新路 666 号西悦生活广场 B 座'},
+ {id:1,num:'1',day:1,h:2.7,
+  cn:'浙江大学',en:'Zhejiang University · Zijingang',
+  time:'12/15 (二) 下午',cat:'高校 / 科研',x:-5.7,z:-6.3,
+  desc:'中国顶尖综合研究型大学，在人工智能、工程学及技术商业化方面具有前沿研究声誉。首站从酒店向西北抵达紫金港校区，开启本次 AI 之旅。',
+  addr:'西湖区余杭塘路 866 号（紫金港校区）'},
+ {id:2,num:'2',day:2,h:2.2,
+  cn:'BrainCo 强脑科技',en:'BrainCo · Brain-Computer Interface',
+  time:'12/16 (三) 上午',cat:'脑机接口 / BCI',x:-12.4,z:-4.2,
+  desc:'源自哈佛创新实验室的领先脑机接口（BCI）企业，专注教育、医疗保健与复健领域的非侵入式脑机接口技术，是「杭州六小龙」代表企业之一。',
+  addr:'余杭区文一西路 1818-2 号 人工智能小镇'},
+ {id:3,num:'3',day:2,h:2.0,
+  cn:'低空经济展厅及起降场',en:'Low-Altitude Economy Hall & Vertiport',
+  time:'12/16 (三) 下午',cat:'低空经济 / eVTOL',x:-10.4,z:-2.6,
+  desc:'展示杭州开创性的「低空经济」，涵盖先进无人机技术、eVTOL（电动垂直起降）航空器以及智慧城市空中交通基础设施，并实地参观起降场。',
+  addr:'余杭区五常街道 · 低空经济展示与起降点位'},
+ {id:4,num:'4',day:2,h:2.3,
+  cn:'启杭港',en:'Qi Hang Kong · Baishaquan',
+  time:'12/16 (三) 下午及晚间',cat:'杭港科创 / 交流沙龙',x:-1.7,z:-1.9,
+  desc:'创新枢纽与人才孵化平台，举办「创新项目路演及圆桌论坛」，聚焦 I&T、Health Tech、FinTech，汇聚浙港澳企业家与青年代表；晚间沿西湖畔开展跨地区交流 Networking。',
+  addr:'西湖区曙光路 85 号 · 白沙泉金融科创中心'},
+ {id:5,num:'5',day:3,h:2.7,
+  cn:'西湖大学',en:'Westlake University · Yungu',
+  time:'12/17 (四) 上午',cat:'新型研究型大学',x:-8.9,z:-8.6,
+  desc:'由社会力量举办的新型研究型大学，拥有高度国际化的师资团队，专注基础及前沿科学研究，坐落于城西云谷板块。',
+  addr:'西湖区墩余路 600 号（云谷校区）'},
+ {id:6,num:'6',day:3,h:2.2,
+  cn:'魔搭社区',en:'ModelScope Community',
+  time:'12/17 (四) 上午',cat:'开源 AI 模型社区',x:-7.2,z:-7.1,
+  desc:'探索阿里巴巴旗下 ModelScope（MaaS，模型即服务），中国最大的开源 AI 模型社区与枢纽，赋能开发者与企业构建人工智能应用。线下中心位于云谷中心。',
+  addr:'西湖区云谷中心（阿里云总部对面）'},
+ {id:7,num:'7',day:3,h:2.3,
+  cn:'之江机器人产业服务母港',en:'Zhijiang Robotics Industry Service Port',
+  time:'12/17 (四) 下午',cat:'机器人产业枢纽',x:-9.6,z:9.9,
+  desc:'浙江省专注机器人领域的产业枢纽与服务平台，为机器人创新提供测试场地、中试制造及全方位支持，位于之江铜鉴湖区域。',
+  addr:'西湖区之江板块 · 铜鉴湖区域'},
+ {id:8,num:'8',day:3,h:2.1,
+  cn:'杭州城市大脑',en:'Hangzhou City Brain',
+  time:'12/17 (四) 下午',cat:'智慧城市 / AI 治理',x:-6.6,z:7.2,
+  desc:'杭州标志性智慧城市项目，展示如何运用大数据与人工智能实时优化城市交通管理、公共服务及城市治理。',
+  addr:'西湖区 · 城市大脑展示体验点位'},
+ {id:9,num:'9',day:4,h:2.1,
+  cn:'UDEER.AI 有鹿机器人',en:'UDEER.AI Robotics',
+  time:'12/18 (五) 上午',cat:'具身智能 / 清洁机器人',x:-12.0,z:1.7,
+  desc:'专注自主户外清洁机器人及智慧城市环境卫生解决方案的创新机器人公司，结合先进人工智能与自动驾驶技术，核心产品为具身智能通用大脑 Master2000。',
+  addr:'余杭区中泰街道 · 南湖未来科学园 / 良渚'},
+ {id:10,num:'10',day:4,h:2.2,
+  cn:'原力无限',en:'Infiniforce Robotics',
+  time:'12/18 (五) 上午',cat:'具身智能 / 智慧物流',x:-11.5,z:-3.2,
+  desc:'位于阿里巴巴数字生态创新园内的前沿人工智能与机器人企业，展示具身智慧（Embodied AI）应用及智慧物流方案。',
+  addr:'余杭区爱橙街 1 号 阿里巴巴数字生态创新园'},
+ {id:11,num:'11',day:4,h:2.5,
+  cn:'湘湖实验室',en:'Xianghu Laboratory',
+  time:'12/18 (五) 下午',cat:'省级实验室 / 农业生技',x:8.2,z:7.8,
+  desc:'浙江省高能级省级实验室，专注农业科学与生物技术，探索生物学与前沿科技的交叉融合，主体位于萧山江南科技城。',
+  addr:'萧山区 · 江南科技城（湘湖实验室）'},
+ {id:12,num:'12',day:4,h:2.2,
+  cn:'国家人工智能应用中试基地',en:'National AI Application Pilot Test Base',
+  time:'12/18 (五) 下午',cat:'国家级测试 / 医疗 AI',x:6.7,z:5.0,
+  desc:'专注医疗与健康保健领域的国家级测试与验证设施，旨在加速人工智能技术在医疗场景中的临床验证、安全性测试及实际应用。',
+  addr:'杭州 · 国家人工智能应用中试基地'},
+ {id:13,num:'13',day:5,h:2.0,
+  cn:'王星记',en:'Wangxingji Fan · DIY Workshop',
+  time:'12/19 (六) 上午',cat:'老字号 / 非遗工艺',x:2.7,z:1.0,
+  desc:'参访中华老字号（百年制扇企业）并体验手工文化工作坊，深入了解中国传统工艺与非物质文化遗产。',
+  addr:'上城区河坊街 · 王星记扇庄'},
+ {id:14,num:'14',day:5,key:true,kind:'mall',h:3.2,
+  cn:'in77 · 西湖商圈 / 河坊街',en:'Hubin Yintai in77 & Hefang Street',
+  time:'12/19 (六) 下午',cat:'★ 关键地点 / 商业文化枢纽',
+  x:1.9,z:-0.9,
+  desc:'整合关键地点「杭州湖滨银泰 in77」与原行程 Day 5「西湖商圈 / 明清河坊街」：东临西湖湖滨，一侧是 in77 现代时尚消费地标，一侧是明清风格河坊街历史街区，为本次行程的现代商业与传统文化收官之站。',
+  addr:'上城区延安路 258 号（in77）· 清河坊历史街区'}
+];
+const byId = Object.fromEntries(stops.map(s=>[s.id,s]));
+// chronological route: hotel -> 1..14 -> hotel
+const route = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,0];
+
+/* =================== 3D CAMERA =================== */
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const stage = document.getElementById('stage');
+let W=0,H=0,DPR=1;
+const cam = {yaw:-0.52,pitch:0.62,dist:40,tx:-2,ty:0,tz:0.5};
+const VIEWS = {
+  iso:{yaw:-0.52,pitch:0.62,dist:40,tx:-2,ty:0,tz:0.5},
+  top:{yaw:-0.02,pitch:1.36,dist:37,tx:-2,ty:0,tz:0.5},
+  sw :{yaw:2.42,pitch:0.54,dist:41,tx:-2,ty:0,tz:0.5}
+};
+let showLabels=true, activeDay=0, selId=0;
+let playOn=false, playProg=0, playLast=0;
+
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1,2);
+  W=stage.clientWidth;H=stage.clientHeight;
+  cv.width=W*DPR;cv.height=H*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize',()=>{resize();render();}); resize();
+
+function basis(){
+  const cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch),cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw);
+  const C=[cam.tx+cam.dist*cp*sy, cam.ty+cam.dist*sp, cam.tz+cam.dist*cp*cy];
+  const T=[cam.tx,cam.ty,cam.tz];
+  let F=[T[0]-C[0],T[1]-C[1],T[2]-C[2]]; F=norm(F);
+  let R=norm(cross(F,[0,1,0]));
+  let U=cross(R,F);
+  return {C,F,R,U};
+}
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm=a=>{const l=Math.hypot(...a)||1;return [a[0]/l,a[1]/l,a[2]/l];};
+let B=basis(), focal=1;
+function updateBasis(){B=basis();focal=Math.min(W,H)*1.42;}
+function P(x,y,z){
+  const v=[x-B.C[0],y-B.C[1],z-B.C[2]];
+  const cz=dot(v,B.F);
+  const s=focal/Math.max(cz,0.1);
+  return {x:W/2+dot(v,B.R)*s, y:H/2-dot(v,B.U)*s, d:cz, s};
+}
+function shade(hex,f){ // f>1 lighter, f<1 darker
+  const n=parseInt(hex.slice(1),16);
+  let r=(n>>16)&255,g=(n>>8)&255,b=n&255;
+  r=Math.min(255,Math.round(r*f));g=Math.min(255,Math.round(g*f));b=Math.min(255,Math.round(b*f));
+  return `rgb(${r},${g},${b})`;
+}
+
+/* =================== GEOMETRY =================== */
+function roundedRect(x0,z0,x1,z1,r,n=6){
+  const pts=[];const corners=[[x1-r,z0+r,-Math.PI/2,0],[x1-r,z1-r,0,Math.PI/2],
+    [x0+r,z1-r,Math.PI/2,Math.PI],[x0+r,z0+r,Math.PI,Math.PI*1.5]];
+  for(const [cx,cz,a0,a1] of corners)for(let i=0;i<=n;i++){
+    const a=a0+(a1-a0)*i/n;pts.push([cx+r*Math.cos(a),cz+r*Math.sin(a)]);
+  }
+  return pts;
+}
+const PLATE=roundedRect(-16.2,-11.8,13.4,12.2,1.4,7);
+function poly3(pts,y,fill,stroke,lw){
+  ctx.beginPath();
+  pts.forEach((p,i)=>{const q=P(p[0],y,p[1]);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);});
+  ctx.closePath();
+  if(fill){ctx.fillStyle=fill;ctx.fill();}
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1;ctx.stroke();}
+}
+function drawSlab(pts,topY,botY,topFill,sideA,sideB){
+  // side faces (back-face cull by camera)
+  const faces=[];
+  for(let i=0;i<pts.length;i++){
+    const a=pts[i],b=pts[(i+1)%pts.length];
+    const mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;
+    const nx=b[1]-a[1],nz=-(b[0]-a[0]);
+    const toCam=[B.C[0]-mx,B.C[2]-mz];
+    if(nx*toCam[0]+nz*toCam[1]<=0)continue;
+    const dep=P(mx,(topY+botY)/2,mz).d;
+    faces.push({a,b,dep,light:nx*0.7+nz*0.7});
+  }
+  faces.sort((u,v)=>v.dep-u.dep);
+  for(const f of faces){
+    const q1=P(f.a[0],topY,f.a[1]),q2=P(f.b[0],topY,f.b[1]);
+    const q3=P(f.b[0],botY,f.b[1]),q4=P(f.a[0],botY,f.a[1]);
+    ctx.beginPath();ctx.moveTo(q1.x,q1.y);ctx.lineTo(q2.x,q2.y);ctx.lineTo(q3.x,q3.y);ctx.lineTo(q4.x,q4.y);ctx.closePath();
+    ctx.fillStyle=f.light>0?sideA:sideB;ctx.fill();
+    ctx.strokeStyle='rgba(120,140,168,.28)';ctx.lineWidth=.7;ctx.stroke();
+  }
+  poly3(pts,topY,topFill,'rgba(150,170,196,.55)',1);
+}
+function hexPrism(cx,cz,y0,rad,h,col,alpha=1){
+  const pts=[];for(let i=0;i<6;i++){const a=i*Math.PI/3+Math.PI/6;pts.push([cx+rad*Math.cos(a),cz+rad*Math.sin(a)]);}
+  ctx.save();ctx.globalAlpha=alpha;
+  drawSlab(pts,y0+h,y0,shade(col,1.18),shade(col,.84),shade(col,.68));
+  ctx.restore();
+  return P(cx,y0+h,cz);
+}
+function box3(cx,cz,y0,wx,wz,h,col){
+  const pts=[[cx-wx/2,cz-wz/2],[cx+wx/2,cz-wz/2],[cx+wx/2,cz+wz/2],[cx-wx/2,cz+wz/2]];
+  drawSlab(pts,y0+h,y0,shade(col,1.12),shade(col,.82),shade(col,.66));
+}
+
+/* West Lake & Qiantang River polygons */
+const LAKE=[[-1.4,-1.3],[-1.0,-2.1],[0.0,-2.3],[0.9,-1.8],[1.35,-0.8],[1.3,0.4],[0.8,1.4],
+  [-0.1,1.8],[-1.0,1.5],[-1.55,0.5],[-1.6,-0.4]];
+const RIVER=[[-16.2,10.0],[-12.5,11.9],[-8.5,11.8],[-4.5,9.6],[-0.5,7.2],[3.5,5.6],[7.5,4.6],
+  [13.4,3.0],[13.4,5.3],[7.8,6.8],[3.9,7.9],[-0.2,9.5],[-4.3,11.9],[-8.8,13.5],[-13.0,13.6],[-16.2,12.0]];
+const HILLS=[
+  {x:-14.2,z:-7.0,r:2.6,h:1.9},{x:-14.6,z:-1.0,r:2.2,h:1.5},{x:-13.8,z:5.8,r:2.4,h:1.3},
+  {x:-11.8,z:-9.4,r:2.3,h:1.7},{x:-7.0,z:-10.6,r:2.6,h:1.2},{x:0.2,z:3.0,r:1.9,h:1.1},
+  {x:-3.4,z:2.6,r:1.4,h:.85},{x:10.6,z:-6.6,r:2.0,h:.9}
+];
+const DISTRICTS=[
+  {t:'余杭区 · 未来科技城',x:-11.5,z:-6.8},{t:'西湖区 · 云谷',x:-6.0,z:-10.0},
+  {t:'拱墅区',x:2.5,z:-8.8},{t:'上城区 · 湖滨',x:5.5,z:-1.5},
+  {t:'西湖',x:-0.1,z:-0.2,water:true},{t:'钱塘江',x:1.5,z:8.0,water:true},
+  {t:'萧山区',x:9.5,z:9.5},{t:'之江 / 铜鉴湖',x:-11.5,z:8.2}
+];
+
+function drawBase(){
+  // soft cast shadow of plate
+  ctx.save();ctx.filter='blur(16px)';
+  const sh=PLATE.map(p=>[p[0]+0.9,p[1]+1.1]);
+  poly3(sh,-1.25,'rgba(38,60,90,.20)');ctx.restore();
+  drawSlab(PLATE,0,-0.85,'#f3f6fa','#dbe4ef','#c8d5e4');
+  // grid
+  ctx.save();
+  ctx.strokeStyle='rgba(150,172,198,.22)';ctx.lineWidth=.7;
+  for(let x=-15;x<=13;x+=2.5){
+    const a=P(x,-11.6,0),b=P(x,12.0,0);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+  }
+  for(let z=-11;z<=12;z+=2.5){
+    const a=P(-16.0,0,z),b=P(13.2,0,z);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+  }
+  ctx.restore();
+  // river first (south/east)
+  poly3(RIVER,0.015,'#bfe1f2','rgba(120,180,215,.55)',1.1);
+  poly3(RIVER.map(p=>[p[0]*0.998,p[1]*0.998]),0.02,'rgba(255,255,255,.18)');
+  // hills (sorted far->near)
+  const hs=HILLS.map(h=>({...h,d:P(h.x,0,h.z).d})).sort((a,b)=>b.d-a.d);
+  for(const h of hs){
+    const pts=[];for(let i=0;i<10;i++){const a=i*Math.PI*2/10;
+      pts.push([h.x+h.r*Math.cos(a)*(0.85+0.15*Math.sin(i*2.3)),h.z+h.r*0.72*Math.sin(a)]);}
+    drawSlab(pts,h.h,0,'#c9ddbf','#b2cbA4','#9fbb90');
+  }
+  // West Lake with depth
+  poly3(LAKE,0.02,'#93cfe9','rgba(255,255,255,.85)',2.2);
+  poly3(LAKE.map(p=>[(p[0]+(-0.1))*0.88,(p[1]+(-0.2))*0.88]),0.025,'rgba(255,255,255,.22)');
+  // Su causeway hint
+  const c1=P(-1.0,0.03,-1.1),c2=P(0.5,0.03,1.2);
+  ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(c1.x,c1.y);ctx.lineTo(c2.x,c2.y);ctx.stroke();
+  // district labels on ground
+  ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const d of DISTRICTS){
+    const q=P(d.x,0.05,d.z);
+    ctx.font=(d.water?'italic 700 10px':'600 10.5px')+' "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillStyle=d.water?'rgba(40,110,150,.65)':'rgba(110,130,155,.55)';
+    ctx.fillText(d.t,q.x,q.y);
+  }
+  ctx.restore();
+}
+
+/* =================== ROUTE ARCS =================== */
+function arcPoints(a,b){
+  const dx=b.x-a.x,dz=b.z-a.z,L=Math.hypot(dx,dz);
+  const lift=1.15+Math.min(L*0.17,3.0);
+  const y0=a.h+0.45,y1=b.h+0.45;
+  const pts=[];
+  for(let i=0;i<=44;i++){
+    const t=i/44;
+    const x=a.x+dx*t, z=a.z+dz*t;
+    const y=(1-t)*(1-t)*y0+2*(1-t)*t*(Math.max(y0,y1)+lift)+t*t*y1;
+    pts.push({x,y,z});
+  }
+  return pts;
+}
+function drawArc(pts,col,dashed,frac,width,alpha){
+  const n=Math.max(1,Math.floor((pts.length-1)*frac));
+  const sp=pts.slice(0,n+1).map(p=>P(p.x,p.y,p.z));
+  if(sp.length<2)return null;
+  ctx.save();ctx.globalAlpha=alpha;ctx.lineCap='round';ctx.lineJoin='round';
+  // glow
+  ctx.strokeStyle=col;ctx.globalAlpha=alpha*0.18;ctx.lineWidth=width+7;
+  ctx.setLineDash([]);ctx.beginPath();sp.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.stroke();
+  // main line
+  ctx.globalAlpha=alpha;ctx.lineWidth=width;
+  if(dashed)ctx.setLineDash([7,6]);
+  ctx.beginPath();sp.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.stroke();
+  ctx.setLineDash([]);
+  // arrowheads
+  if(!dashed&&frac>0.35){
+    for(const t of [0.42,0.72]){
+      const i=Math.floor((pts.length-1)*t);
+      if(i<2||i>=sp.length-2)continue;
+      const p1=sp[i-1],p2=sp[i+1],ang=Math.atan2(p2.y-p1.y,p2.x-p1.x);
+      const sz=6;
+      ctx.fillStyle=col;ctx.beginPath();
+      ctx.moveTo(sp[i].x+Math.cos(ang)*sz,sp[i].y+Math.sin(ang)*sz);
+      ctx.lineTo(sp[i].x+Math.cos(ang+2.5)*sz,sp[i].y+Math.sin(ang+2.5)*sz);
+      ctx.lineTo(sp[i].x+Math.cos(ang-2.5)*sz,sp[i].y+Math.sin(ang-2.5)*sz);
+      ctx.closePath();ctx.fill();
+    }
+  }
+  ctx.restore();
+  return sp[sp.length-1];
+}
+
+/* =================== MARKERS =================== */
+function drawMarker(s,selected){
+  const col=DAYCOL[s.day];
+  const isKey=!!s.key;
+  const base=P(s.x,0,s.z);
+  // ground halo
+  ctx.save();
+  const hr=(isKey?1.35:0.95)*base.s*0.06;
+  const g=ctx.createRadialGradient(base.x,base.y,1,base.x,base.y,Math.max(hr,14));
+  g.addColorStop(0,isKey?'rgba(224,165,38,.45)':col+'55');
+  g.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(base.x,base.y,Math.max(hr,14),Math.max(hr,14)*0.55,0,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+  // key landmark architecture
+  if(s.kind==='hotel'){
+    box3(s.x,s.z,0,1.8,1.8,1.0,'#e9d4a7');
+    hexPrism(s.x,s.z,1.0,0.78,s.h-1.0,'#e6aa2e');
+    box3(s.x,s.z,s.h,1.0,1.0,0.28,'#f7d576');
+  }else if(s.kind==='mall'){
+    box3(s.x,s.z,0,2.1,1.5,0.85,'#f0c1c2');
+    box3(s.x-0.55,s.z-0.15,0.85,0.9,1.0,s.h-1.2,'#e2545b');
+    box3(s.x+0.55,s.z+0.15,0.85,0.8,0.9,s.h-1.7,'#ef7d80');
+  }else{
+    hexPrism(s.x,s.z,0,0.52,s.h,'#f7fafc',0.95);          // white pedestal
+    hexPrism(s.x,s.z,0.12,0.34,s.h*0.9,col,0.95);          // colored core
+  }
+  const top=P(s.x,s.h+0.55,s.z);
+  // glowing cap
+  ctx.save();
+  const rr=isKey?9:6.5;
+  ctx.shadowColor=col;ctx.shadowBlur=selected?18:10;
+  ctx.fillStyle=col;ctx.beginPath();ctx.arc(top.x,top.y,rr,0,Math.PI*2);ctx.fill();
+  ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.font='800 '+(isKey?10:9)+'px "Segoe UI",sans-serif';
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s.num,top.x,top.y+0.5);
+  if(selected){
+    ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();ctx.arc(top.x,top.y,rr+6,0,Math.PI*2);ctx.stroke();
+  }
+  if(isKey){
+    ctx.fillStyle='#fff';ctx.font='700 9px sans-serif';
+    ctx.fillText('★',top.x,top.y-rr-9);
+  }
+  ctx.restore();
+  return top;
+}
+
+/* =================== LABELS =================== */
+const SHORT={0:'诺富特酒店',14:'湖滨银泰 in77',12:'国家AI应用中试基地',7:'之江机器人服务母港',3:'低空经济展厅及起降场'};
+function drawLabels(anchorMap){
+  const list=stops.filter(s=>activeDay===0||s.day===activeDay||s.key).map(s=>({
+    s,a:anchorMap[s.id]
+  })).filter(o=>o.a);
+  list.sort((u,v)=>u.a.y-v.a.y);
+  const boxes=[];
+  for(const {s,a} of list){
+    const short=(s.key?'★ ':'')+(SHORT[s.id]||s.cn);
+    ctx.font='700 11px "PingFang SC","Microsoft YaHei",sans-serif';
+    const tw=ctx.measureText(short).width;
+    const bw=Math.max(68,tw+18),bh=22;
+    let bx=a.x+13,by=a.y-bh/2;
+    if(bx+bw>W-12)bx=a.x-bw-13;
+    // collision resolution (vertical push)
+    for(let pass=0;pass<5;pass++){
+      for(const b of boxes){
+        if(bx<b.x+b.w+4&&bx+bw+4>b.x&&by<b.y+b.h+3&&by+bh+3>b.y)by=b.y+b.h+4;
+      }
+    }
+    if(by+bh>H-14)by=H-14-bh;
+    boxes.push({x:bx,y:by,w:bw,h:bh});
+    // leader line
+    const lx=bx<a.x?bx+bw:bx,ly=by+bh/2;
+    ctx.strokeStyle=DAYCOL[s.day]+'99';ctx.lineWidth=1.1;
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(lx,ly);ctx.stroke();
+    // box
+    ctx.save();
+    ctx.shadowColor='rgba(22,36,58,.10)';ctx.shadowBlur=6;ctx.shadowOffsetY=2;
+    ctx.fillStyle=s.key?'rgba(255,250,236,.98)':'rgba(255,255,255,.96)';
+    roundRectPath(bx,by,bw,bh,6);ctx.fill();
+    ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+    ctx.strokeStyle=s.key?DAYCOL[s.day]:'#dbe3ee';ctx.lineWidth=s.key?1.5:1;ctx.stroke();
+    // colored accent bar
+    ctx.fillStyle=DAYCOL[s.day];roundRectPath(bx+2,by+3,3.5,bh-6,2);ctx.fill();
+    ctx.fillStyle=s.key?'#8a5a08':'#16243a';ctx.font='700 11px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(short,bx+9,by+bh/2+0.5);
+    ctx.restore();
+  }
+}
+function roundRectPath(x,y,w,h,r){
+  ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+
+/* =================== RENDER =================== */
+let hitTargets=[];
+function render(){
+  updateBasis();
+  ctx.clearRect(0,0,W,H);
+  drawBase();
+  // route segments
+  const segs=[];
+  for(let i=0;i<route.length-1;i++){
+    const a=byId[route[i]],b=byId[route[i+1]];
+    const crossDay=a.day!==b.day;
+    const isFinal=route[i+1]===0;
+    const day=isFinal?0:b.day;
+    segs.push({a,b,crossDay,isFinal,day,pts:arcPoints(a,b),idx:i});
+  }
+  // sort arcs by midpoint depth far->near
+  segs.sort((u,v)=>P(v.pts[22].x,v.pts[22].y,v.pts[22].z).d-P(u.pts[22].x,u.pts[22].y,u.pts[22].z).d);
+  for(const sg of segs){
+    if(activeDay!==0){
+      const relevant=!sg.isFinal && (sg.a.day===activeDay||sg.b.day===activeDay) && (sg.a.day===sg.b.day || sg.a.day===activeDay || sg.b.day===activeDay);
+      if(!relevant && !(sg.a.key&&sg.b.key))continue;
+    }
+    let frac=1;
+    if(playOn){
+      if(sg.idx+1<=playProg)frac=1;
+      else if(sg.idx<playProg)frac=playProg-sg.idx;
+      else frac=0;
+    }
+    if(frac<=0)continue;
+    const col=sg.isFinal?'#d9a13a':DAYCOL[sg.day];
+    const dim=activeDay!==0&&!playOn?1:1;
+    drawArc(sg.pts,col,sg.crossDay||sg.isFinal,frac,sg.crossDay||sg.isFinal?2.3:3.6,dim);
+  }
+  // markers sorted far->near
+  const sorted=[...stops].sort((a,b)=>P(b.x,0,b.z).d-P(a.x,0,a.z).d);
+  const anchors={};
+  for(const s of sorted){
+    const dim=activeDay!==0&&s.day!==activeDay&&!s.key;
+    ctx.save();if(dim)ctx.globalAlpha=.35;
+    anchors[s.id]=drawMarker(s,selId===s.id);
+    ctx.restore();
+  }
+  hitTargets=sorted.map(s=>({s,q:anchors[s.id]}));
+  if(showLabels)drawLabels(anchors);
+  // compass needle follows yaw
+  document.getElementById('needle').setAttribute('transform',`rotate(${(-cam.yaw*180/Math.PI+90).toFixed(1)} 50 50)`);
+}
+
+/* =================== INTERACTION =================== */
+let drag=false,lx=0,ly=0,moved=false;
+cv.addEventListener('pointerdown',e=>{drag=true;moved=false;lx=e.clientX;ly=e.clientY;cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const dx=e.clientX-lx,dy=e.clientY-ly;
+  if(Math.abs(dx)+Math.abs(dy)>3)moved=true;
+  cam.yaw-=dx*0.006;cam.pitch=Math.max(0.18,Math.min(1.48,cam.pitch+dy*0.005));
+  lx=e.clientX;ly=e.clientY;document.querySelectorAll('[data-view]').forEach(b=>b.classList.remove('active'));
+});
+cv.addEventListener('pointerup',e=>{
+  drag=false;
+  if(!moved){
+    const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+    let best=null,bd=26;
+    for(const t of hitTargets){const d=Math.hypot(t.q.x-mx,t.q.y-my);if(d<bd){bd=d;best=t.s;}}
+    if(best)select(best.id);
+  }
+});
+cv.addEventListener('wheel',e=>{e.preventDefault();cam.dist=Math.max(22,Math.min(62,cam.dist+e.deltaY*0.025));},{passive:false});
+
+/* =================== UI =================== */
+const daybar=document.getElementById('daybar');
+const chips=[{d:0,t:'全部路线',c:'#1d3557'}].concat([1,2,3,4,5].map(d=>({d,t:DAYNAME[d],c:DAYCOL[d]})));
+chips.forEach(c=>{
+  const el=document.createElement('button');el.className='chip'+(c.d===0?' active':'');
+  el.dataset.day=c.d;el.innerHTML=`<span class="dot" style="background:${c.c}"></span>${c.t}`;
+  el.onclick=()=>{activeDay=c.d;document.querySelectorAll('.chip').forEach(x=>x.classList.remove('active'));el.classList.add('active');render();};
+  daybar.appendChild(el);
+});
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-view]').forEach(x=>x.classList.remove('active'));b.classList.add('active');
+  Object.assign(cam,VIEWS[b.dataset.view]);render();
+});
+document.getElementById('lblBtn').onclick=e=>{showLabels=!showLabels;e.target.classList.toggle('active',showLabels);render();};
+document.getElementById('resetBtn').onclick=()=>{stopPlay();Object.assign(cam,VIEWS.iso);activeDay=0;selId=0;
+  document.querySelectorAll('.chip').forEach((x,i)=>x.classList.toggle('active',i===0));
+  document.querySelectorAll('[data-view]').forEach((x,i)=>x.classList.toggle('active',i===0));
+  renderUI();render();};
+
+const itinerary=document.getElementById('itinerary');
+for(let d=1;d<=5;d++){
+  const g=document.createElement('div');g.className='daygrp';
+  const items=stops.filter(s=>s.day===d);
+  g.innerHTML=`<div class="dayhdr"><span class="bar" style="background:${DAYCOL[d]}"></span>${DAYNAME[d]}<span class="date">${items[0].time.split(' ')[0]}</span></div>`;
+  items.forEach(s=>{
+    const r=document.createElement('div');r.className='row';r.dataset.id=s.id;
+    r.innerHTML=`<span class="rn" style="background:${DAYCOL[s.day]}">${s.num}</span>
+      <div><div class="rt">${s.cn}${s.key?'<span class="star" style="color:#e0a526">★</span>':''}</div>
+      <div class="rs">${s.time.split(' ').slice(1).join(' ')||s.time} · ${s.cat.replace('★ ','')}</div></div>`;
+    r.onclick=()=>select(s.id,true);g.appendChild(r);
+  });
+  itinerary.appendChild(g);
+}
+function select(id,focus=false){
+  selId=id;renderUI();
+  if(focus){const s=byId[id];cam.tx=s.x;cam.tz=s.z;cam.dist=Math.min(cam.dist,32);}
+  render();
+}
+function renderUI(){
+  const s=byId[selId],col=DAYCOL[s.day];
+  document.getElementById('detail').innerHTML=`
+    <div class="top"><div class="num" style="background:${col}">${s.num}</div>
+      <div><h3>${s.cn}</h3><div class="en">${s.en}</div></div></div>
+    <span class="badge" style="background:${col}22;color:${col}">${s.cat}</span>
+    <div class="meta"><span>${s.time}</span><span>${s.key?'关键整合地点':'原行程参访点'}</span></div>
+    <p>${s.desc}</p><div class="addr">📍 ${s.addr}</div>`;
+  document.querySelectorAll('.row').forEach(r=>r.classList.toggle('sel',+r.dataset.id===selId));
+}
+renderUI();
+
+/* Playback */
+const playBtn=document.getElementById('playBtn'),playbar=document.getElementById('playbar');
+function stopPlay(){playOn=false;playProg=0;playBtn.textContent='▶ 播放路线';playbar.classList.remove('show');}
+playBtn.onclick=()=>{
+  if(playOn){stopPlay();render();return;}
+  playOn=true;playProg=0;playLast=performance.now();playBtn.textContent='❚❚ 暂停';playbar.classList.add('show');
+  requestAnimationFrame(step);
+};
+function step(now){
+  if(!playOn)return;
+  playProg+=(now-playLast)/1250;playLast=now;
+  const seg=Math.min(15,Math.floor(playProg));
+  const cur=byId[route[Math.min(15,Math.ceil(playProg))]];
+  document.getElementById('playlbl').textContent=`${cur.num} · ${cur.cn}`;
+  document.getElementById('playfill').style.width=Math.min(100,playProg/15*100)+'%';
+  if(Math.floor(playProg)!==Math.floor(playProg-(now-playLast)/1250)){selId=cur.id;renderUI();}
+  render();
+  if(playProg>=15.3){stopPlay();render();return;}
+  requestAnimationFrame(step);
+}
+render();
+</script>
+</body>
+</html>

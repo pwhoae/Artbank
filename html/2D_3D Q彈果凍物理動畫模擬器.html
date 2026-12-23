@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D/3D Q彈果凍動畫模擬器</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js (用於 3D 模擬) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts: Noto Sans TC & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* 自訂滑桿樣式 */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #ec4899;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 2px 6px rgba(236, 72, 153, 0.5);
+            transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #e2e8f0;
+            border-radius: 999px;
+        }
+        .dark input[type=range]::-webkit-slider-runnable-track {
+            background: #334155;
+        }
+        /* 畫布容器 */
+        #canvas-wrapper {
+            touch-action: none; /* 防止手機滑動網頁干擾互動 */
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-900 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-300">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-700 sticky top-0 z-20 px-4 py-3 shadow-sm">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+                <span class="text-3xl animate-bounce">🍮</span>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-500 bg-clip-text text-transparent">
+                        Q彈果凍物理模擬器
+                    </h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">支援 2D 網格變形與 3D 軟體物理，可上傳自訂圖片！</p>
+                </div>
+            </div>
+
+            <!-- 2D / 3D 模式切換按鈕 -->
+            <div class="flex bg-slate-100 dark:bg-slate-700 p-1 rounded-xl shadow-inner">
+                <button id="btn-mode-2d" class="px-4 py-1.5 rounded-lg text-sm font-bold transition-all bg-white dark:bg-slate-800 text-pink-600 dark:text-pink-400 shadow">
+                    2D 彈簧果凍
+                </button>
+                <button id="btn-mode-3d" class="px-4 py-1.5 rounded-lg text-sm font-bold transition-all text-slate-600 dark:text-slate-300 hover:text-pink-500">
+                    3D 立體果凍
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要工作區 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        <!-- 左側/上方：互動模擬畫布 (佔 8 欄) -->
+        <div class="lg:col-span-8 flex flex-col gap-3">
+            <div id="canvas-wrapper" class="relative w-full h-[55vh] sm:h-[65vh] bg-gradient-to-br from-pink-50 via-purple-50 to-indigo-50 dark:from-slate-800 dark:via-slate-800 dark:to-slate-900 rounded-3xl border-2 border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden cursor-grab active:cursor-grabbing flex items-center justify-center">
+                
+                <!-- 2D 畫布 -->
+                <canvas id="canvas-2d" class="w-full h-full block"></canvas>
+                
+                <!-- 3D 畫布容器 -->
+                <div id="container-3d" class="w-full h-full hidden"></div>
+
+                <!-- 提示浮水印 -->
+                <div class="absolute bottom-4 left-4 right-4 pointer-events-none flex justify-between items-end">
+                    <div class="bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 shadow-sm border border-white/40 dark:border-slate-700">
+                        💡 <span id="interaction-hint">用滑鼠或手指「拖曳、拉扯」果凍表面！</span>
+                    </div>
+                    <div id="fps-counter" class="bg-black/50 text-white px-2.5 py-1 rounded-lg text-xs font-mono">
+                        60 FPS
+                    </div>
+                </div>
+            </div>
+
+            <!-- 快捷動作按鈕列 -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+                <button id="btn-poke" class="py-3 px-4 bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-bold rounded-2xl shadow-md hover:shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+                    <span>👉</span> 戳一下果凍
+                </button>
+                <button id="btn-bounce" class="py-3 px-4 bg-gradient-to-r from-purple-500 to-indigo-500 hover:from-purple-600 hover:to-indigo-600 text-white font-bold rounded-2xl shadow-md hover:shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+                    <span>⬆️</span> 向上彈跳
+                </button>
+                <button id="btn-shake" class="py-3 px-4 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold rounded-2xl shadow-md hover:shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+                    <span>📳</span> 左右搖晃
+                </button>
+                <button id="btn-reset" class="py-3 px-4 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold rounded-2xl shadow-sm active:scale-95 transition flex items-center justify-center gap-2">
+                    <span>🔄</span> 重置形狀
+                </button>
+            </div>
+        </div>
+
+        <!-- 右側/下方：控制與上傳面板 (佔 4 欄) -->
+        <div class="lg:col-span-4 bg-white dark:bg-slate-800 rounded-3xl p-5 border border-slate-200 dark:border-slate-700 shadow-lg flex flex-col gap-5">
+            
+            <!-- 1. 圖片上傳區 -->
+            <div>
+                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-1.5">
+                    <span>🖼️</span> 自訂果凍貼圖 / 角色
+                </h2>
+                <label for="image-upload" class="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-pink-300 dark:border-pink-700/60 rounded-2xl cursor-pointer bg-pink-50/50 dark:bg-slate-700/40 hover:bg-pink-50 dark:hover:bg-slate-700 transition group">
+                    <div class="flex flex-col items-center justify-center pt-2 pb-3 text-center px-2">
+                        <span class="text-2xl mb-1 group-hover:scale-110 transition-transform">📤</span>
+                        <p class="text-sm font-semibold text-pink-600 dark:text-pink-400">點擊上傳圖片 (PNG / JPG)</p>
+                        <p class="text-xs text-slate-400 mt-0.5">推薦使用透明背景去背圖效果最佳！</p>
+                    </div>
+                    <input id="image-upload" type="file" accept="image/*" class="hidden" />
+                </label>
+
+                <!-- 預設圖案快速選擇 -->
+                <div class="mt-3">
+                    <p class="text-xs text-slate-400 mb-2">或選擇內建預設果凍：</p>
+                    <div class="grid grid-cols-4 gap-2">
+                        <button class="preset-btn p-2 rounded-xl border border-slate-200 dark:border-slate-600 hover:border-pink-500 bg-slate-50 dark:bg-slate-700 text-xl transition active:scale-95" data-preset="pudding" title="焦糖布丁">🍮</button>
+                        <button class="preset-btn p-2 rounded-xl border border-slate-200 dark:border-slate-600 hover:border-pink-500 bg-slate-50 dark:bg-slate-700 text-xl transition active:scale-95" data-preset="slime" title="史萊姆">💧</button>
+                        <button class="preset-btn p-2 rounded-xl border border-slate-200 dark:border-slate-600 hover:border-pink-500 bg-slate-50 dark:bg-slate-700 text-xl transition active:scale-95" data-preset="cat" title="Q彈貓咪">🐱</button>
+                        <button class="preset-btn p-2 rounded-xl border border-slate-200 dark:border-slate-600 hover:border-pink-500 bg-slate-50 dark:bg-slate-700 text-xl transition active:scale-95" data-preset="peach" title="水蜜桃">🍑</button>
+                    </div>
+                </div>
+            </div>
+
+            <hr class="border-slate-100 dark:border-slate-700">
+
+            <!-- 2. 物理參數調整 -->
+            <div class="flex flex-col gap-4">
+                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <span>🎛️</span> Q彈物理參數調整
+                </h2>
+
+                <!-- 彈性係數 (Stiffness) -->
+                <div>
+                    <div class="flex justify-between text-xs font-semibold mb-1">
+                        <span>Q彈硬度 (Stiffness)</span>
+                        <span id="val-stiffness" class="text-pink-500 font-mono">0.15</span>
+                    </div>
+                    <input id="slider-stiffness" type="range" min="0.03" max="0.40" step="0.01" value="0.15" class="w-full">
+                    <div class="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                        <span>超軟爛</span>
+                        <span>標準果凍</span>
+                        <span>高彈性橡膠</span>
+                    </div>
+                </div>
+
+                <!-- 阻尼係數 (Damping) -->
+                <div>
+                    <div class="flex justify-between text-xs font-semibold mb-1">
+                        <span>晃動持久度 (Damping)</span>
+                        <span id="val-damping" class="text-pink-500 font-mono">0.92</span>
+                    </div>
+                    <input id="slider-damping" type="range" min="0.80" max="0.98" step="0.01" value="0.92" class="w-full">
+                    <div class="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                        <span>快速停止</span>
+                        <span>持續抖動</span>
+                    </div>
+                </div>
+
+                <!-- 影響半徑 / 顏色 -->
+                <div id="control-2d-extra" class="flex items-center justify-between pt-1">
+                    <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                        <input id="chk-wireframe" type="checkbox" class="rounded text-pink-500 focus:ring-pink-500 w-4 h-4">
+                        <span>顯示物理彈簧網格 (Wireframe)</span>
+                    </label>
+                </div>
+
+                <div id="control-3d-extra" class="hidden flex-col gap-2 pt-1">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold">3D 果凍基礎色調</span>
+                        <input id="color-3d" type="color" value="#ff6b9d" class="w-8 h-8 rounded cursor-pointer border-0 bg-transparent">
+                    </div>
+                    <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                        <input id="chk-3d-wireframe" type="checkbox" class="rounded text-pink-500 focus:ring-pink-500 w-4 h-4">
+                        <span>顯示 3D 網格線框</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 狀態提示框 (取代 alert) -->
+            <div id="toast-msg" class="hidden bg-emerald-50 dark:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 text-xs px-3 py-2 rounded-xl text-center font-medium transition-opacity">
+                已成功套用圖片！
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        /**
+         * 全域狀態與物理參數設定
+         */
+        const state = {
+            mode: '2d', // '2d' 或 '3d'
+            stiffness: 0.15,
+            damping: 0.92,
+            showWireframe: false,
+            show3DWireframe: false,
+            jellyColor3D: '#ff6b9d',
+            currentTextureCanvas: null
+        };
+
+        // 顯示非阻塞提示訊息
+        function showToast(text) {
+            const toast = document.getElementById('toast-msg');
+            toast.textContent = text;
+            toast.classList.remove('hidden');
+            clearTimeout(toast.timer);
+            toast.timer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+
+        /**
+         * 產生預設的可愛果凍貼圖 (使用 Canvas 繪製高解析度貼圖)
+         */
+        function createPresetTexture(type) {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.clearRect(0, 0, 512, 512);
+
+            if (type === 'pudding') {
+                // 布丁主體漸層
+                const grad = ctx.createLinearGradient(0, 100, 0, 450);
+                grad.addColorStop(0, '#fde047');
+                grad.addColorStop(1, '#f59e0b');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(130, 140);
+                ctx.lineTo(382, 140);
+                ctx.lineTo(430, 420);
+                ctx.quadraticCurveTo(256, 460, 82, 420);
+                ctx.closePath();
+                ctx.fill();
+
+                // 焦糖頂部
+                ctx.fillStyle = '#78350f';
+                ctx.beginPath();
+                ctx.moveTo(130, 140);
+                ctx.quadraticCurveTo(256, 110, 382, 140);
+                ctx.lineTo(395, 200);
+                ctx.quadraticCurveTo(350, 230, 310, 195);
+                ctx.quadraticCurveTo(256, 235, 200, 195);
+                ctx.quadraticCurveTo(155, 230, 118, 200);
+                ctx.closePath();
+                ctx.fill();
+
+                // 可愛表情
+                drawCuteFace(ctx, 256, 300);
+            } else if (type === 'slime') {
+                // 史萊姆水滴造型
+                const grad = ctx.createRadialGradient(200, 200, 30, 256, 280, 220);
+                grad.addColorStop(0, '#67e8f9');
+                grad.addColorStop(0.7, '#06b6d4');
+                grad.addColorStop(1, '#0284c7');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(256, 70);
+                ctx.bezierCurveTo(330, 160, 450, 240, 440, 360);
+                ctx.bezierCurveTo(430, 450, 82, 450, 72, 360);
+                ctx.bezierCurveTo(62, 240, 182, 160, 256, 70);
+                ctx.fill();
+
+                // 高光
+                ctx.fillStyle = 'rgba(255,255,255,0.6)';
+                ctx.beginPath();
+                ctx.ellipse(180, 210, 20, 45, Math.PI / 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                drawCuteFace(ctx, 256, 310);
+            } else if (type === 'cat') {
+                // Q彈貓咪麻糬
+                const grad = ctx.createRadialGradient(256, 256, 50, 256, 256, 210);
+                grad.addColorStop(0, '#ffffff');
+                grad.addColorStop(1, '#fbcfe8');
+                ctx.fillStyle = grad;
+
+                // 貓耳朵
+                ctx.beginPath();
+                ctx.moveTo(110, 200);
+                ctx.lineTo(130, 80);
+                ctx.lineTo(210, 150);
+                ctx.moveTo(402, 200);
+                ctx.lineTo(382, 80);
+                ctx.lineTo(302, 150);
+                ctx.fill();
+
+                // 圓滾滾身體
+                ctx.beginPath();
+                ctx.ellipse(256, 280, 185, 160, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                drawCuteFace(ctx, 256, 280);
+            } else if (type === 'peach') {
+                // 水蜜桃果凍
+                const grad = ctx.createLinearGradient(0, 80, 0, 440);
+                grad.addColorStop(0, '#fda4af');
+                grad.addColorStop(1, '#f43f5e');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(256, 130);
+                ctx.bezierCurveTo(120, 70, 50, 240, 256, 440);
+                ctx.bezierCurveTo(462, 240, 392, 70, 256, 130);
+                ctx.fill();
+
+                // 綠葉
+                ctx.fillStyle = '#4ade80';
+                ctx.beginPath();
+                ctx.ellipse(295, 100, 45, 20, -Math.PI / 6, 0, Math.PI * 2);
+                ctx.fill();
+
+                drawCuteFace(ctx, 256, 270);
+            }
+
+            return c;
+        }
+
+        function drawCuteFace(ctx, cx, cy) {
+            // 眼睛
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(cx - 55, cy, 16, 0, Math.PI * 2);
+            ctx.arc(cx + 55, cy, 16, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 眼神光
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(cx - 60, cy - 5, 6, 0, Math.PI * 2);
+            ctx.arc(cx + 50, cy - 5, 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 腮紅
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.45)';
+            ctx.beginPath();
+            ctx.ellipse(cx - 80, cy + 22, 20, 11, 0, 0, Math.PI * 2);
+            ctx.ellipse(cx + 80, cy + 22, 20, 11, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 嘴巴 (w 型)
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(cx - 12, cy + 18, 12, 0.1 * Math.PI, 0.9 * Math.PI);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(cx + 12, cy + 18, 12, 0.1 * Math.PI, 0.9 * Math.PI);
+            ctx.stroke();
+        }
+
+        // ==========================================
+        // 模組 1: 2D 彈簧質點網格模擬器 (2D Soft-Body Grid)
+        // ==========================================
+        const Sim2D = (() => {
+            const canvas = document.getElementById('canvas-2d');
+            const ctx = canvas.getContext('2d');
+            
+            const COLS = 10; // 網格欄數
+            const ROWS = 10; // 網格列數
+            let points = [];
+            let springs = [];
+            let jellySize = 280;
+            let offsetX = 0;
+            let offsetY = 0;
+
+            let draggedPoint = null;
+            let mouseX = 0;
+            let mouseY = 0;
+
+            class Point {
+                constructor(x, y, u, v, pinned = false) {
+                    this.x = x;
+                    this.y = y;
+                    this.origX = x;
+                    this.origY = y;
+                    this.vx = 0;
+                    this.vy = 0;
+                    this.u = u; // 貼圖座標 0~1
+                    this.v = v;
+                    this.pinned = pinned;
+                }
+
+                update() {
+                    if (this.pinned) return;
+                    if (this === draggedPoint) {
+                        this.x = mouseX;
+                        this.y = mouseY;
+                        this.vx = 0;
+                        this.vy = 0;
+                        return;
+                    }
+
+                    // 回復原位的基礎錨點彈力 (保持整體形狀不崩塌)
+                    const homeForceX = (this.origX - this.x) * (state.stiffness * 0.45);
+                    const homeForceY = (this.origY - this.y) * (state.stiffness * 0.45);
+
+                    this.vx = (this.vx + homeForceX) * state.damping;
+                    this.vy = (this.vy + homeForceY) * state.damping;
+
+                    this.x += this.vx;
+                    this.y += this.vy;
+                }
+            }
+
+            class Spring {
+                constructor(p1, p2) {
+                    this.p1 = p1;
+                    this.p2 = p2;
+                    this.restLength = Math.hypot(p2.origX - p1.origX, p2.origY - p1.origY);
+                }
+
+                update() {
+                    const dx = this.p2.x - this.p1.x;
+                    const dy = this.p2.y - this.p1.y;
+                    const dist = Math.hypot(dx, dy) || 0.001;
+                    const diff = (this.restLength - dist) / dist;
+
+                    const forceX = dx * diff * state.stiffness * 0.5;
+                    const forceY = dy * diff * state.stiffness * 0.5;
+
+                    if (!this.p1.pinned && this.p1 !== draggedPoint) {
+                        this.p1.vx -= forceX;
+                        this.p1.vy -= forceY;
+                    }
+                    if (!this.p2.pinned && this.p2 !== draggedPoint) {
+                        this.p2.vx += forceX;
+                        this.p2.vy += forceY;
+                    }
+                }
+            }
+
+            function initGrid() {
+                const rect = canvas.parentElement.getBoundingClientRect();
+                canvas.width = rect.width;
+                canvas.height = rect.height;
+
+                jellySize = Math.min(canvas.width, canvas.height) * 0.65;
+                offsetX = (canvas.width - jellySize) / 2;
+                offsetY = (canvas.height - jellySize) / 2;
+
+                points = [];
+                springs = [];
+
+                const stepX = jellySize / (COLS - 1);
+                const stepY = jellySize / (ROWS - 1);
+
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const x = offsetX + c * stepX;
+                        const y = offsetY + r * stepY;
+                        // 底部固定在盤子上，讓果凍像放在桌上搖晃！
+                        const isBottom = (r === ROWS - 1);
+                        points.push(new Point(x, y, c / (COLS - 1), r / (ROWS - 1), isBottom));
+                    }
+                }
+
+                // 建立結構彈簧 (水平、垂直、對角線剪切彈簧)
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const idx = r * COLS + c;
+                        if (c < COLS - 1) springs.push(new Spring(points[idx], points[idx + 1]));
+                        if (r < ROWS - 1) springs.push(new Spring(points[idx], points[idx + COLS]));
+                        if (c < COLS - 1 && r < ROWS - 1) {
+                            springs.push(new Spring(points[idx], points[idx + COLS + 1]));
+                            springs.push(new Spring(points[idx + 1], points[idx + COLS]));
+                        }
+                    }
+                }
+            }
+
+            // 繪製仿射變形貼圖三角形 (Affine Texture Mapping)
+            function drawTexturedTriangle(img, p0, p1, p2) {
+                const w = img.width;
+                const h = img.height;
+
+                const x0 = p0.x, y0 = p0.y, u0 = p0.u * w, v0 = p0.v * h;
+                const x1 = p1.x, y1 = p1.y, u1 = p1.u * w, v1 = p1.v * h;
+                const x2 = p2.x, y2 = p2.y, u2 = p2.u * w, v2 = p2.v * h;
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(x0, y0);
+                ctx.lineTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.closePath();
+                ctx.clip();
+
+                const delta = u0 * v1 + v0 * u2 + u1 * v2 - v1 * u2 - v0 * u1 - u0 * v2;
+                if (Math.abs(delta) < 1e-5) {
+                    ctx.restore();
+                    return;
+                }
+
+                const deltaA = x0 * v1 + v0 * x2 + x1 * v2 - v1 * x2 - v0 * x1 - x0 * v2;
+                const deltaB = u0 * x1 + x0 * u2 + u1 * x2 - x1 * u2 - x0 * u1 - u0 * x2;
+                const deltaC = u0 * v1 * x2 + v0 * x1 * u2 + x0 * u1 * v2 - x0 * v1 * u2 - v0 * u1 * x2 - u0 * x1 * v2;
+                const deltaD = y0 * v1 + v0 * y2 + y1 * v2 - v1 * y2 - v0 * y1 - y0 * v2;
+                const deltaE = u0 * y1 + y0 * u2 + u1 * y2 - y1 * u2 - y0 * u1 - u0 * y2;
+                const deltaF = u0 * v1 * y2 + v0 * y1 * u2 + y0 * u1 * v2 - y0 * v1 * u2 - v0 * u1 * y2 - u0 * y1 * v2;
+
+                ctx.transform(deltaA / delta, deltaD / delta, deltaB / delta, deltaE / delta, deltaC / delta, deltaF / delta);
+                ctx.drawImage(img, 0, 0);
+                ctx.restore();
+            }
+
+            function render() {
+                if (state.mode !== '2d') return;
+
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                // 繪製果凍底盤陰影
+                const bottomY = offsetY + jellySize;
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+                ctx.beginPath();
+                ctx.ellipse(canvas.width / 2, bottomY + 6, jellySize * 0.55, 16, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 物理運算步進 (多次迭代增加穩定性)
+                for (let iter = 0; iter < 3; iter++) {
+                    for (let s of springs) s.update();
+                }
+                for (let p of points) p.update();
+
+                // 繪製貼圖網格
+                const tex = state.currentTextureCanvas;
+                if (tex) {
+                    for (let r = 0; r < ROWS - 1; r++) {
+                        for (let c = 0; c < COLS - 1; c++) {
+                            const p0 = points[r * COLS + c];
+                            const p1 = points[r * COLS + c + 1];
+                            const p2 = points[(r + 1) * COLS + c];
+                            const p3 = points[(r + 1) * COLS + c + 1];
+
+                            drawTexturedTriangle(tex, p0, p1, p2);
+                            drawTexturedTriangle(tex, p1, p3, p2);
+                        }
+                    }
+                }
+
+                // 若勾選顯示網格線框
+                if (state.showWireframe) {
+                    ctx.strokeStyle = 'rgba(236, 72, 153, 0.6)';
+                    ctx.lineWidth = 1;
+                    for (let s of springs) {
+                        ctx.beginPath();
+                        ctx.moveTo(s.p1.x, s.p1.y);
+                        ctx.lineTo(s.p2.x, s.p2.y);
+                        ctx.stroke();
+                    }
+                    for (let p of points) {
+                        ctx.fillStyle = p.pinned ? '#ef4444' : '#ec4899';
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+
+            // 互動事件處理
+            function getPointerPos(e) {
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return {
+                    x: clientX - rect.left,
+                    y: clientY - rect.top
+                };
+            }
+
+            function onPointerDown(e) {
+                if (state.mode !== '2d') return;
+                const pos = getPointerPos(e);
+                mouseX = pos.x;
+                mouseY = pos.y;
+
+                // 尋找距離滑鼠最近的非固定質點
+                let minDist = 70;
+                for (let p of points) {
+                    if (p.pinned) continue;
+                    const d = Math.hypot(p.x - mouseX, p.y - mouseY);
+                    if (d < minDist) {
+                        minDist = d;
+                        draggedPoint = p;
+                    }
+                }
+            }
+
+            function onPointerMove(e) {
+                if (state.mode !== '2d' || !draggedPoint) return;
+                const pos = getPointerPos(e);
+                mouseX = pos.x;
+                mouseY = pos.y;
+            }
+
+            function onPointerUp() {
+                draggedPoint = null;
+            }
+
+            canvas.addEventListener('mousedown', onPointerDown);
+            window.addEventListener('mousemove', onPointerMove);
+            window.addEventListener('mouseup', onPointerUp);
+
+            canvas.addEventListener('touchstart', onPointerDown, { passive: true });
+            window.addEventListener('touchmove', onPointerMove, { passive: true });
+            window.addEventListener('touchend', onPointerUp);
+
+            // 外部控制動作
+            function applyImpulse(fx, fy, targetYRatio = 0.5) {
+                for (let p of points) {
+                    if (p.pinned) continue;
+                    const heightFactor = 1 - p.v; // 越靠近頂部晃動越劇烈
+                    p.vx += fx * heightFactor * (0.8 + Math.random() * 0.4);
+                    p.vy += fy * heightFactor * (0.8 + Math.random() * 0.4);
+                }
+            }
+
+            return {
+                init: initGrid,
+                render,
+                poke: () => applyImpulse((Math.random() - 0.5) * 35, 35),
+                bounce: () => applyImpulse(0, -45),
+                shake: () => applyImpulse(45, 0),
+                reset: initGrid
+            };
+        })();
+
+        // ==========================================
+        // 模組 2: 3D 軟體果凍球體模擬器 (Three.js Vertex Spring)
+        // ==========================================
+        const Sim3D = (() => {
+            const container = document.getElementById('container-3d');
+            let scene, camera, renderer, jellyMesh, wireframeMesh, texture3D;
+            let originalPositions = [];
+            let velocities = [];
+            let isInitialized = false;
+
+            // 滑鼠旋轉與點擊互動變數
+            let isDragging = false;
+            let prevMouse = { x: 0, y: 0 };
+            let raycaster = new THREE.Raycaster();
+            let mouseNDC = new THREE.Vector2();
+
+            function init() {
+                if (isInitialized) {
+                    resize();
+                    return;
+                }
+                isInitialized = true;
+
+                scene = new THREE.Scene();
+
+                const rect = container.getBoundingClientRect();
+                camera = new THREE.PerspectiveCamera(45, rect.width / rect.height, 0.1, 100);
+                camera.position.set(0, 1.2, 5.2);
+                camera.lookAt(0, 0, 0);
+
+                renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                renderer.setSize(rect.width, rect.height);
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                container.appendChild(renderer.domElement);
+
+                // 燈光設計 (營造果凍半透明光澤感)
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+                scene.add(ambientLight);
+
+                const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+                dirLight.position.set(5, 8, 5);
+                scene.add(dirLight);
+
+                const backLight = new THREE.DirectionalLight(0xffb6c1, 0.6);
+                backLight.position.set(-5, -3, -5);
+                scene.add(backLight);
+
+                // 建立高分段球體幾何 (用於頂點物理變形)
+                const geometry = new THREE.SphereGeometry(1.5, 36, 36);
+                const posAttr = geometry.attributes.position;
+
+                for (let i = 0; i < posAttr.count; i++) {
+                    originalPositions.push(new THREE.Vector3(
+                        posAttr.getX(i),
+                        posAttr.getY(i),
+                        posAttr.getZ(i)
+                    ));
+                    velocities.push(new THREE.Vector3(0, 0, 0));
+                }
+
+                // 建立貼圖與果凍材質
+                texture3D = new THREE.CanvasTexture(state.currentTextureCanvas);
+                const material = new THREE.MeshPhysicalMaterial({
+                    color: new THREE.Color(state.jellyColor3D),
+                    map: texture3D,
+                    roughness: 0.15,
+                    metalness: 0.05,
+                    clearcoat: 1.0,
+                    clearcoatRoughness: 0.1,
+                    transparent: true,
+                    opacity: 0.92
+                });
+
+                jellyMesh = new THREE.Mesh(geometry, material);
+                // 調整貼圖正面朝向攝影機
+                jellyMesh.rotation.y = -Math.PI / 2;
+                scene.add(jellyMesh);
+
+                // 線框輔助層
+                const wireMat = new THREE.MeshBasicMaterial({
+                    color: 0xffffff,
+                    wireframe: true,
+                    transparent: true,
+                    opacity: 0.25
+                });
+                wireframeMesh = new THREE.Mesh(geometry, wireMat);
+                wireframeMesh.visible = state.show3DWireframe;
+                jellyMesh.add(wireframeMesh);
+
+                // 底部陰影圓盤
+                const shadowGeo = new THREE.CircleGeometry(1.6, 32);
+                const shadowMat = new THREE.MeshBasicMaterial({
+                    color: 0x000000,
+                    transparent: true,
+                    opacity: 0.12
+                });
+                const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+                shadowMesh.rotation.x = -Math.PI / 2;
+                shadowMesh.position.y = -1.55;
+                scene.add(shadowMesh);
+
+                setupEvents();
+            }
+
+            function resize() {
+                if (!renderer || !container) return;
+                const rect = container.getBoundingClientRect();
+                if (rect.width === 0 || rect.height === 0) return;
+                camera.aspect = rect.width / rect.height;
+                camera.updateProjectionMatrix();
+                renderer.setSize(rect.width, rect.height);
+            }
+
+            // 對 3D 某個點施加局部物理衝擊 (產生凹陷與回彈波紋)
+            function deformAtPoint(localPoint, forceVector, radius = 1.2) {
+                const posAttr = jellyMesh.geometry.attributes.position;
+                for (let i = 0; i < posAttr.count; i++) {
+                    const vPos = new THREE.Vector3(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i));
+                    const dist = vPos.distanceTo(localPoint);
+                    if (dist < radius) {
+                        const falloff = Math.pow(1 - dist / radius, 2);
+                        velocities[i].addScaledVector(forceVector, falloff);
+                    }
+                }
+            }
+
+            function setupEvents() {
+                const dom = renderer.domElement;
+
+                function updateMouseNDC(e) {
+                    const rect = dom.getBoundingClientRect();
+                    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                    mouseNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+                    mouseNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+                    return { x: clientX, y: clientY };
+                }
+
+                function onDown(e) {
+                    if (state.mode !== '3d') return;
+                    const pos = updateMouseNDC(e);
+                    isDragging = true;
+                    prevMouse = pos;
+
+                    // 射線檢測：點擊果凍表面時產生局部凹陷！
+                    raycaster.setFromCamera(mouseNDC, camera);
+                    const intersects = raycaster.intersectObject(jellyMesh);
+                    if (intersects.length > 0) {
+                        const hit = intersects[0];
+                        const localHit = jellyMesh.worldToLocal(hit.point.clone());
+                        const inwardForce = localHit.clone().normalize().multiplyScalar(-0.35);
+                        deformAtPoint(localHit, inwardForce, 1.3);
+                    }
+                }
+
+                function onMove(e) {
+                    if (state.mode !== '3d' || !isDragging) return;
+                    const pos = updateMouseNDC(e);
+                    const dx = pos.x - prevMouse.x;
+                    const dy = pos.y - prevMouse.y;
+
+                    // 旋轉果凍並帶動慣性晃動
+                    jellyMesh.rotation.y += dx * 0.012;
+                    jellyMesh.rotation.x += dy * 0.012;
+
+                    // 滑動時產生切線物理波紋
+                    const tangentForce = new THREE.Vector3(dx * 0.004, -dy * 0.004, 0);
+                    tangentForce.applyEuler(new THREE.Euler(-jellyMesh.rotation.x, -jellyMesh.rotation.y, 0));
+                    for (let i = 0; i < velocities.length; i++) {
+                        if (originalPositions[i].y > 0) {
+                            velocities[i].addScaledVector(tangentForce, originalPositions[i].y * 0.5);
+                        }
+                    }
+
+                    prevMouse = pos;
+                }
+
+                function onUp() {
+                    isDragging = false;
+                }
+
+                dom.addEventListener('mousedown', onDown);
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('mouseup', onUp);
+
+                dom.addEventListener('touchstart', onDown, { passive: true });
+                window.addEventListener('touchmove', onMove, { passive: true });
+                window.addEventListener('touchend', onUp);
+            }
+
+            function render() {
+                if (state.mode !== '3d' || !isInitialized) return;
+
+                const posAttr = jellyMesh.geometry.attributes.position;
+                const stiffness = state.stiffness * 0.4;
+                const damping = state.damping;
+
+                // 更新每個頂點的彈簧物理
+                for (let i = 0; i < posAttr.count; i++) {
+                    const orig = originalPositions[i];
+                    const curr = new THREE.Vector3(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i));
+                    const vel = velocities[i];
+
+                    // 胡克定律 F = -k * x
+                    const displacement = curr.clone().sub(orig);
+                    const springForce = displacement.multiplyScalar(-stiffness);
+
+                    vel.add(springForce);
+                    vel.multiplyScalar(damping);
+                    curr.add(vel);
+
+                    // 防止底部穿透地板
+                    if (curr.y < -1.5) {
+                        curr.y = -1.5;
+                        vel.y *= -0.5;
+                    }
+
+                    posAttr.setXYZ(i, curr.x, curr.y, curr.z);
+                }
+
+                posAttr.needsUpdate = true;
+                jellyMesh.geometry.computeVertexNormals();
+
+                renderer.render(scene, camera);
+            }
+
+            function updateTexture() {
+                if (!isInitialized) return;
+                texture3D = new THREE.CanvasTexture(state.currentTextureCanvas);
+                jellyMesh.material.map = texture3D;
+                jellyMesh.material.needsUpdate = true;
+            }
+
+            function updateMaterialProps() {
+                if (!isInitialized) return;
+                jellyMesh.material.color.set(state.jellyColor3D);
+                wireframeMesh.visible = state.show3DWireframe;
+            }
+
+            return {
+                init,
+                resize,
+                render,
+                updateTexture,
+                updateMaterialProps,
+                poke: () => {
+                    if (!isInitialized) return;
+                    const randomDir = new THREE.Vector3(
+                        (Math.random() - 0.5) * 2,
+                        Math.random() * 1.5,
+                        1.5
+                    ).normalize().multiplyScalar(1.5);
+                    deformAtPoint(randomDir, randomDir.clone().multiplyScalar(-0.3), 1.5);
+                },
+                bounce: () => {
+                    if (!isInitialized) return;
+                    for (let i = 0; i < velocities.length; i++) {
+                        // 垂直擠壓與回彈效果
+                        const y = originalPositions[i].y;
+                        velocities[i].y += (y > 0 ? 0.18 : -0.05);
+                        velocities[i].x -= originalPositions[i].x * 0.08;
+                        velocities[i].z -= originalPositions[i].z * 0.08;
+                    }
+                },
+                shake: () => {
+                    if (!isInitialized) return;
+                    for (let i = 0; i < velocities.length; i++) {
+                        const factor = (originalPositions[i].y + 1.5) / 3.0;
+                        velocities[i].x += 0.22 * factor;
+                    }
+                },
+                reset: () => {
+                    if (!isInitialized) return;
+                    const posAttr = jellyMesh.geometry.attributes.position;
+                    for (let i = 0; i < posAttr.count; i++) {
+                        posAttr.setXYZ(i, originalPositions[i].x, originalPositions[i].y, originalPositions[i].z);
+                        velocities[i].set(0, 0, 0);
+                    }
+                    posAttr.needsUpdate = true;
+                    jellyMesh.rotation.set(0, -Math.PI / 2, 0);
+                }
+            };
+        })();
+
+        // ==========================================
+        // UI 控制與事件綁定
+        // ==========================================
+        function applyNewImageToTexture(imgElement) {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+
+            // 保持長寬比置中繪製
+            const scale = Math.min(c.width / imgElement.width, c.height / imgElement.height) * 0.9;
+            const w = imgElement.width * scale;
+            const h = imgElement.height * scale;
+            const x = (c.width - w) / 2;
+            const y = (c.height - h) / 2;
+
+            ctx.drawImage(imgElement, x, y, w, h);
+            state.currentTextureCanvas = c;
+
+            // 如果在 3D 模式，將基礎底色調白以完整呈現上傳圖片原色
+            if (state.mode === '3d') {
+                state.jellyColor3D = '#ffffff';
+                document.getElementById('color-3d').value = '#ffffff';
+                Sim3D.updateMaterialProps();
+            }
+            Sim3D.updateTexture();
+            Sim2D.poke();
+            Sim3D.poke();
+            showToast('✨ 圖片已成功套用到果凍上！試著戳戳看吧！');
+        }
+
+        // 監聽圖片上傳
+        document.getElementById('image-upload').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => applyNewImageToTexture(img);
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // 預設圖案按鈕
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const preset = btn.dataset.preset;
+                state.currentTextureCanvas = createPresetTexture(preset);
+                if (state.mode === '3d') {
+                    state.jellyColor3D = '#ffffff';
+                    document.getElementById('color-3d').value = '#ffffff';
+                    Sim3D.updateMaterialProps();
+                    Sim3D.updateTexture();
+                    Sim3D.poke();
+                } else {
+                    Sim2D.poke();
+                }
+            });
+        });
+
+        // 切換 2D / 3D 模式
+        const btn2D = document.getElementById('btn-mode-2d');
+        const btn3D = document.getElementById('btn-mode-3d');
+        const canvas2D = document.getElementById('canvas-2d');
+        const container3D = document.getElementById('container-3d');
+        const hintText = document.getElementById('interaction-hint');
+
+        btn2D.addEventListener('click', () => {
+            state.mode = '2d';
+            btn2D.className = 'px-4 py-1.5 rounded-lg text-sm font-bold transition-all bg-white dark:bg-slate-800 text-pink-600 dark:text-pink-400 shadow';
+            btn3D.className = 'px-4 py-1.5 rounded-lg text-sm font-bold transition-all text-slate-600 dark:text-slate-300 hover:text-pink-500';
+            canvas2D.classList.remove('hidden');
+            container3D.classList.add('hidden');
+            document.getElementById('control-2d-extra').classList.remove('hidden');
+            document.getElementById('control-3d-extra').classList.add('hidden');
+            hintText.textContent = '用滑鼠或手指「拖曳、拉扯」2D 果凍表面！';
+            Sim2D.init();
+        });
+
+        btn3D.addEventListener('click', () => {
+            state.mode = '3d';
+            btn3D.className = 'px-4 py-1.5 rounded-lg text-sm font-bold transition-all bg-white dark:bg-slate-800 text-pink-600 dark:text-pink-400 shadow';
+            btn2D.className = 'px-4 py-1.5 rounded-lg text-sm font-bold transition-all text-slate-600 dark:text-slate-300 hover:text-pink-500';
+            canvas2D.classList.add('hidden');
+            container3D.classList.remove('hidden');
+            document.getElementById('control-2d-extra').classList.add('hidden');
+            document.getElementById('control-3d-extra').classList.remove('hidden');
+            document.getElementById('control-3d-extra').classList.add('flex');
+            hintText.textContent = '點擊果凍「戳出凹陷」，或拖曳旋轉 3D 視角！';
+            Sim3D.init();
+            Sim3D.updateTexture();
+        });
+
+        // 滑桿與選項控制
+        document.getElementById('slider-stiffness').addEventListener('input', (e) => {
+            state.stiffness = parseFloat(e.target.value);
+            document.getElementById('val-stiffness').textContent = state.stiffness.toFixed(2);
+        });
+
+        document.getElementById('slider-damping').addEventListener('input', (e) => {
+            state.damping = parseFloat(e.target.value);
+            document.getElementById('val-damping').textContent = state.damping.toFixed(2);
+        });
+
+        document.getElementById('chk-wireframe').addEventListener('change', (e) => {
+            state.showWireframe = e.target.checked;
+        });
+
+        document.getElementById('chk-3d-wireframe').addEventListener('change', (e) => {
+            state.show3DWireframe = e.target.checked;
+            Sim3D.updateMaterialProps();
+        });
+
+        document.getElementById('color-3d').addEventListener('input', (e) => {
+            state.jellyColor3D = e.target.value;
+            Sim3D.updateMaterialProps();
+        });
+
+        // 快捷動作按鈕
+        document.getElementById('btn-poke').addEventListener('click', () => {
+            state.mode === '2d' ? Sim2D.poke() : Sim3D.poke();
+        });
+        document.getElementById('btn-bounce').addEventListener('click', () => {
+            state.mode === '2d' ? Sim2D.bounce() : Sim3D.bounce();
+        });
+        document.getElementById('btn-shake').addEventListener('click', () => {
+            state.mode === '2d' ? Sim2D.shake() : Sim3D.shake();
+        });
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            state.mode === '2d' ? Sim2D.reset() : Sim3D.reset();
+        });
+
+        // 視窗縮放適應
+        window.addEventListener('resize', () => {
+            if (state.mode === '2d') Sim2D.init();
+            else Sim3D.resize();
+        });
+
+        // 主動畫迴圈與 FPS 計算
+        let lastTime = performance.now();
+        let frames = 0;
+        const fpsEl = document.getElementById('fps-counter');
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+
+            frames++;
+            if (now - lastTime >= 1000) {
+                fpsEl.textContent = `${frames} FPS`;
+                frames = 0;
+                lastTime = now;
+            }
+
+            if (state.mode === '2d') {
+                Sim2D.render();
+            } else {
+                Sim3D.render();
+            }
+        }
+
+        // 初始化啟動
+        window.onload = () => {
+            state.currentTextureCanvas = createPresetTexture('pudding');
+            Sim2D.init();
+            // 啟動時給一點小晃動展現 Q 彈感
+            setTimeout(() => Sim2D.shake(), 300);
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
