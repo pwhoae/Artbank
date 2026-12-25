@@ -17,11 +17,12 @@
 <h1>建議找美術包</h1>
 <a href="https://github.com/pwhoae/Artbank/blob/main/godot/%E5%9C%B0%E7%BC%96%E5%8F%82%E8%80%83.md">地编参考</a>
 
+<br><a href="https://github.com/pwhoae/Artbank/blob/main/godot/%E5%A4%A7%E9%8B%BC_readme.md">大鋼_readme.md
+
 「理解了一個東西的規律之後，可以解釋萬物」，做到舉一反三。 
 欣賞生命力的本質是在欣賞多樣性。世界上沒有一模一樣的物體，如果不畫出獨有的生命力，就是在忽視個性、抹殺多樣性。
 敢於嘗試,敢於修改,敢於發問
 绝区零:避免平面化的造型（如平扁的武器/刀具）必须画出块面的透视厚度与立面转折，体现强烈的体积感与空间穿插（如绳索的前后层次）
-<a href="https://github.com/pwhoae/Artbank/blob/main/godot/%E5%A4%A7%E9%8B%BC_readme.md">大鋼_readme.md
 
 ### Juicy 方法
 1. wennie:會讓人不知不覺地被吸引到某個地方
