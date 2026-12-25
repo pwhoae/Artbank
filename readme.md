@@ -3,23 +3,6 @@ https://viewsource.net/view-source:
 
 # 🎨 Artbank & GameDev Resource Hub
 
-> 個人美術、遊戲開發、UI/UX、AI 工具與創作流程知識庫。  
-> 集中保存值得參考的網站、插件、素材、靈感與產品構想，讓「找到資源 → 快速原型 → 完成作品 → 驗證價值」更有效率。
-
-<p align="center">
-  <strong>ART · DESIGN · GAMEDEV · AI · WORKFLOW · PRODUCT</strong>
-</p>
-
----
-## 🔖 快速入口
-
-| 類型 | 資源 |
-| :--- | :--- |
-| 📄 README 歷史版本 | [GPT 生成 README](https://github.com/pwhoae/Artbank/blob/main/GPT%E7%94%9F%E6%88%90/readme.md) |
-| 🔒 私人資源庫 | [Artbank Private Repo](https://github.com/pwhoae/artbank_private) |
-| 💡 私人靈感庫 | [Artbank Private — 靈感](https://github.com/pwhoae/artbank_private/tree/main/_%E9%9D%88%E6%84%9F) |
-
----
 
 ## 📥 待整理收件匣 (Inbox)
 
