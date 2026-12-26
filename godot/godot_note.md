@@ -8,7 +8,6 @@
 ```
 不要重复造轮子>去找Assets
 ```
-<a href="https://github.com/pwhoae/Artbank/blob/main/godot/Godot_coding.md">Godot coding</a>
 
 ### 玩法靈感[流程:認證玩法->確立美術>均衡性能+細節]
 需要策劃案 vs. Demo 策劃案決定上限<br><a href="https://github.com/pwhoae/Artbank/blob/main/godot/%E9%81%8A%E6%88%B2%E7%AD%96%E5%88%92_%E7%8E%A9%E6%B3%95%E9%9D%88%E6%84%9F.md">遊戲策划_玩法靈感</a>
@@ -40,3 +39,4 @@
 喵斯/phigro/絕區零/街霸6/小醜牌/《A Short Hike》（極佳的舒適遊戲代表）/《Untitled Goose Game》（當個淘氣的惡霸也能很舒適）
 挑战把粉丝做成游戏关卡 only up/萌萌夾擊/21點+拼點攻擊/卡反絕區零火鍋,3D 掃雷, 瘋狂鴿子3d /滾動的天空/ 號角保齡球/ 閃避球/ 滑雪/ 美夢zzz/ TNT弹道轨迹/Galumb:彈床/滾木/棍/拳頭/激光/大希王模拟器 https://game.hiro.idealland.info/
 <a href="https://github.com/pwhoae/Artbank/blob/main/godot/%E7%8E%A9%E6%B3%95%E9%9D%88%E6%84%9F.md">玩法靈感</a>
+<a href="https://github.com/pwhoae/Artbank/blob/main/godot/Godot_coding.md">Godot coding</a>
