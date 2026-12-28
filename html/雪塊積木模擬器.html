@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>雪塊積木模擬器 - Snow Block Builder</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- 引入 OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- 引入可愛圓體字型 -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+            background: linear-gradient(180deg, #a8d8ff 0%, #e0f2fe 100%);
+            touch-action: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        /* 毛玻璃可愛卡片樣式 */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 2px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 8px 32px rgba(56, 128, 189, 0.18);
+        }
+        .tool-btn {
+            transition: all 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .tool-btn:active {
+            transform: scale(0.92);
+        }
+        .tool-btn.active {
+            background: #38bdf8;
+            color: white;
+            border-color: #0284c7;
+            box-shadow: 0 4px 12px rgba(56, 189, 248, 0.45);
+            transform: translateY(-2px);
+        }
+        .part-card {
+            transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .part-card:hover {
+            transform: translateY(-3px);
+        }
+        .part-card.active {
+            border-color: #0ea5e9;
+            background: #e0f2fe;
+            box-shadow: 0 4px 14px rgba(14, 165, 233, 0.35);
+            transform: translateY(-4px) scale(1.04);
+        }
+        /* 隱藏滾動條 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* 完成慶祝動畫 */
+        @keyframes popIn {
+            0% { transform: scale(0.6); opacity: 0; }
+            70% { transform: scale(1.08); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-700">
+
+    <!-- 3D 畫布容器 -->
+    <div id="canvas-container"></div>
+
+    <!-- 頂部 UI 列：標題、任務目標、天氣與檢視模式 -->
+    <div class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+        
+        <!-- 左上角：遊戲標題與當前任務卡片 -->
+        <div class="flex flex-col gap-2 pointer-events-auto max-w-[260px] sm:max-w-xs">
+            <div class="glass-panel rounded-2xl px-4 py-2 flex items-center gap-2.5">
+                <span class="text-2xl animate-float">⛄</span>
+                <div>
+                    <h1 class="text-base sm:text-lg font-black text-sky-900 leading-tight tracking-wide">雪塊積木模擬器</h1>
+                    <p class="text-[11px] font-bold text-sky-600/90">Snow Block Builder</p>
+                </div>
+            </div>
+
+            <!-- 關卡任務目標 -->
+            <div id="quest-panel" class="glass-panel rounded-2xl p-3 transition-all duration-300">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-xs font-black text-sky-800 bg-sky-100 px-2 py-0.5 rounded-full">
+                        🎯 關卡 <span id="quest-level">1</span>/3
+                    </span>
+                    <button id="btn-next-quest" class="hidden text-[11px] font-bold bg-emerald-500 hover:bg-emerald-600 text-white px-2.5 py-0.5 rounded-full shadow-sm transition">
+                        下一關 ➔
+                    </button>
+                </div>
+                <p id="quest-title" class="text-sm font-bold text-slate-800 mb-1">堆出可愛小雪人</p>
+                <div id="quest-requirements" class="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                    <!-- 動態生成任務條件 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 右上角：天氣、音效、檢視模式 -->
+        <div class="flex flex-col items-end gap-2 pointer-events-auto">
+            <div class="flex items-center gap-1.5">
+                <!-- 天氣切換 -->
+                <button id="btn-weather" class="glass-panel tool-btn rounded-2xl px-3 py-2 text-xs sm:text-sm font-bold flex items-center gap-1.5 text-sky-900 hover:bg-white" title="切換天氣">
+                    <span id="weather-icon">❄️</span>
+                    <span id="weather-text" class="hidden sm:inline">下雪</span>
+                </button>
+                <!-- 音效開關 -->
+                <button id="btn-sound" class="glass-panel tool-btn rounded-2xl px-3 py-2 text-xs sm:text-sm font-bold text-sky-900 hover:bg-white" title="音效開關">
+                    <span id="sound-icon">🔊</span>
+                </button>
+                <!-- 檢視/展示模式按鈕 -->
+                <button id="btn-showcase" class="glass-panel tool-btn rounded-2xl px-3.5 py-2 text-xs sm:text-sm font-black bg-indigo-500 text-white border-indigo-400 hover:bg-indigo-600 flex items-center gap-1.5 shadow-lg">
+                    <span>📸</span>
+                    <span id="showcase-text">展示模式</span>
+                </button>
+            </div>
+            
+            <!-- 積木數量計數器 -->
+            <div class="glass-panel rounded-xl px-3 py-1 text-xs font-bold text-sky-800">
+                已堆疊積木：<span id="block-count" class="text-sky-600 font-black">0</span> 塊
+            </div>
+        </div>
+    </div>
+
+    <!-- 展示模式浮動提示 -->
+    <div id="showcase-banner" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-full px-6 py-2.5 flex items-center gap-4 pointer-events-auto animate-pop">
+        <span class="text-sm font-bold text-indigo-900">✨ 展示模式：拖曳旋轉欣賞您的作品！</span>
+        <button id="btn-exit-showcase" class="bg-sky-500 hover:bg-sky-600 text-white text-xs font-black px-4 py-1.5 rounded-full shadow transition">
+            返回拼裝
+        </button>
+    </div>
+
+    <!-- 底部操作列與積木選擇盤 (拼裝模式顯示) -->
+    <div id="builder-ui" class="fixed bottom-3 left-3 right-3 z-20 flex flex-col items-center gap-2 pointer-events-none transition-all duration-300">
+        
+        <!-- 快捷操作工具列 -->
+        <div class="glass-panel rounded-2xl px-2 py-1.5 flex items-center gap-1.5 pointer-events-auto shadow-lg">
+            <button id="tool-place" class="tool-btn active rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold flex items-center gap-1 border-2 border-transparent">
+                <span>🧱</span><span>放置</span>
+            </button>
+            <button id="tool-delete" class="tool-btn rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold flex items-center gap-1 text-rose-600 border-2 border-transparent hover:bg-rose-50">
+                <span>🗑️</span><span>移除</span>
+            </button>
+            <div class="w-px h-5 bg-slate-300 mx-0.5"></div>
+            <button id="btn-rotate" class="tool-btn rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold flex items-center gap-1 text-sky-800 hover:bg-sky-50" title="旋轉積木 (R)">
+                <span>🔄</span><span>旋轉</span>
+            </button>
+            <button id="btn-undo" class="tool-btn rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold flex items-center gap-1 text-slate-700 hover:bg-slate-100" title="復原 (Ctrl+Z)">
+                <span>↩️</span><span class="hidden sm:inline">復原</span>
+            </button>
+            <button id="btn-clear" class="tool-btn rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold flex items-center gap-1 text-amber-700 hover:bg-amber-50" title="清空重來">
+                <span>🧹</span><span class="hidden sm:inline">清空</span>
+            </button>
+        </div>
+
+        <!-- 積木零件托盤 -->
+        <div class="glass-panel rounded-3xl p-2 sm:p-2.5 w-full max-w-3xl pointer-events-auto overflow-x-auto no-scrollbar">
+            <div id="parts-palette" class="flex items-center justify-start sm:justify-center gap-2 min-w-max px-1">
+                <!-- 動態產生積木卡片 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 慶祝完成通知 Modal (取代 alert) -->
+    <div id="toast-message" class="hidden fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 glass-panel rounded-3xl p-6 text-center max-w-xs w-[90%] shadow-2xl border-4 border-sky-300 animate-pop pointer-events-auto">
+        <div class="text-5xl mb-2">🎉</div>
+        <h2 id="toast-title" class="text-xl font-black text-sky-900 mb-1">關卡完成！</h2>
+        <p id="toast-desc" class="text-sm font-medium text-slate-600 mb-4">太棒了，你的作品超級可愛！</p>
+        <button id="toast-btn" class="w-full bg-gradient-to-r from-sky-400 to-blue-500 hover:from-sky-500 hover:to-blue-600 text-white font-black py-2.5 rounded-2xl shadow-md transition">
+            繼續玩耍 ✨
+        </button>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 雪塊積木模擬器核心程式
+         * 包含：Three.js 場景、積木系統、吸附計算、天氣粒子、Web Audio 音效、關卡系統
+         * ==========================================
+         */
+
+        // --- 音效合成器 (Web Audio API，無須外部音檔) ---
+        class SoundFX {
+            constructor() {
+                this.enabled = true;
+                this.ctx = null;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+            playPop(freq = 360) {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+                osc.frequency.exponentialRampToValueAtTime(freq * 1.45, now + 0.08);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.13);
+            }
+            playDelete() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(280, now);
+                osc.frequency.exponentialRampToValueAtTime(120, now + 0.12);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.14);
+            }
+            playFanfare() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+                notes.forEach((n, i) => {
+                    const now = this.ctx.currentTime + i * 0.1;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(n, now);
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.32);
+                });
+            }
+        }
+        const sfx = new SoundFX();
+
+        // --- 積木元件定義 ---
+        const BLOCK_TYPES = [
+            { id: 'snow_cube', name: '雪方塊', icon: '⬜', color: 0xf8fafc, desc: '基礎雪塊' },
+            { id: 'snow_ball', name: '雪球', icon: '⚪', color: 0xffffff, desc: '堆雪人用' },
+            { id: 'snow_arch', name: '雪拱門', icon: '🏛️', color: 0xf1f5f9, desc: '雪屋入口' },
+            { id: 'snow_slope', name: '雪斜坡', icon: '📐', color: 0xe2e8f0, desc: '屋頂斜塊' },
+            { id: 'ice_cube', name: '冰晶磚', icon: '🧊', color: 0x7dd3fc, desc: '透亮冰塊' },
+            { id: 'carrot_head', name: '雪人頭', icon: '⛄', color: 0xffffff, desc: '紅蘿蔔鼻' },
+            { id: 'top_hat', name: '小禮帽', icon: '🎩', color: 0x334155, desc: '可愛裝飾' },
+            { id: 'pine_tree', name: '小雪松', icon: '🎄', color: 0x22c55e, desc: '冬日樹景' },
+            { id: 'flag', name: '小旗幟', icon: '🚩', color: 0xf43f5e, desc: '城堡頂飾' }
+        ];
+
+        // --- 關卡任務定義 ---
+        const QUESTS = [
+            {
+                id: 1,
+                title: '堆出可愛小雪人',
+                reqs: [
+                    { type: 'snow_ball', label: '雪球', count: 2 },
+                    { type: 'carrot_head', label: '雪人頭', count: 1 },
+                    { type: 'top_hat', label: '小禮帽', count: 1 }
+                ]
+            },
+            {
+                id: 2,
+                title: '建造溫馨小雪屋',
+                reqs: [
+                    { type: 'snow_cube', label: '雪方塊', count: 4 },
+                    { type: 'snow_arch', label: '雪拱門', count: 1 },
+                    { type: 'ice_cube', label: '冰晶磚', count: 2 }
+                ]
+            },
+            {
+                id: 3,
+                title: '夢想冬日雪堡',
+                reqs: [
+                    { type: 'snow_cube', label: '雪方塊', count: 6 },
+                    { type: 'snow_slope', label: '雪斜坡', count: 2 },
+                    { type: 'flag', label: '小旗幟', count: 1 },
+                    { type: 'pine_tree', label: '小雪松', count: 2 }
+                ]
+            }
+        ];
+
+        // --- 全域狀態 ---
+        let scene, camera, renderer, controls;
+        let raycaster, pointer;
+        let groundMesh, gridHelper;
+        let ghostMesh = null;
+        let snowParticles = null;
+        let placedBlocks = []; // 存放 { mesh, type, gridPos: {x,y,z}, rotY }
+        let historyStack = []; // 復原紀錄
+
+        let currentTool = 'place'; // 'place' | 'delete'
+        let currentPartId = 'snow_cube';
+        let currentRotation = 0; // 弧度 (每次旋轉 90度)
+        let weatherMode = 1; // 0: 晴天, 1: 下雪, 2: 黃昏極光
+        let isShowcaseMode = false;
+        let currentQuestIndex = 0;
+        let questCompletedFlags = [false, false, false];
+
+        // 互動判斷避免拖曳旋轉時誤放積木
+        let pointerDownPos = { x: 0, y: 0 };
+        let isDraggingCamera = false;
+
+        // --- 建立各類可愛積木 Mesh 的工廠函式 ---
+        function createBlockMesh(typeId, isGhost = false) {
+            const group = new THREE.Group();
+            const opacity = isGhost ? 0.55 : 1.0;
+            const transparent = isGhost || typeId === 'ice_cube';
+
+            const makeMat = (color, opts = {}) => new THREE.MeshStandardMaterial({
+                color,
+                roughness: opts.roughness !== undefined ? opts.roughness : 0.75,
+                metalness: opts.metalness !== undefined ? opts.metalness : 0.05,
+                transparent: transparent || opts.transparent,
+                opacity: opts.opacity !== undefined ? (isGhost ? opacity * opts.opacity : opts.opacity) : opacity,
+            });
+
+            if (typeId === 'snow_cube') {
+                // 樂高風雪方塊 (頂部有4個小凸點)
+                const base = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.96, 0.96), makeMat(0xf8fafc));
+                base.castShadow = !isGhost;
+                base.receiveShadow = !isGhost;
+                group.add(base);
+                const studGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.1, 16);
+                const studMat = makeMat(0xffffff);
+                [[-0.24, -0.24], [0.24, -0.24], [-0.24, 0.24], [0.24, 0.24]].forEach(([sx, sz]) => {
+                    const stud = new THREE.Mesh(studGeo, studMat);
+                    stud.position.set(sx, 0.51, sz);
+                    stud.castShadow = !isGhost;
+                    group.add(stud);
+                });
+            } 
+            else if (typeId === 'snow_ball') {
+                const ball = new THREE.Mesh(new THREE.SphereGeometry(0.49, 24, 24), makeMat(0xffffff, { roughness: 0.9 }));
+                ball.castShadow = !isGhost;
+                ball.receiveShadow = !isGhost;
+                group.add(ball);
+            }
+            else if (typeId === 'snow_arch') {
+                const mat = makeMat(0xf1f5f9);
+                const left = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.96, 0.96), mat);
+                left.position.set(-0.34, 0, 0);
+                left.castShadow = !isGhost;
+                const right = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.96, 0.96), mat);
+                right.position.set(0.34, 0, 0);
+                right.castShadow = !isGhost;
+                const top = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.34, 0.96), mat);
+                top.position.set(0, 0.31, 0);
+                top.castShadow = !isGhost;
+                group.add(left, right, top);
+            }
+            else if (typeId === 'snow_slope') {
+                const shape = new THREE.Shape();
+                shape.moveTo(-0.48, -0.48);
+                shape.lineTo(0.48, -0.48);
+                shape.lineTo(-0.48, 0.48);
+                shape.closePath();
+                const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.96, bevelEnabled: false });
+                geo.center();
+                const mesh = new THREE.Mesh(geo, makeMat(0xe2e8f0));
+                mesh.castShadow = !isGhost;
+                mesh.receiveShadow = !isGhost;
+                group.add(mesh);
+            }
+            else if (typeId === 'ice_cube') {
+                const mesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.94, 0.94, 0.94),
+                    makeMat(0x7dd3fc, { roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.72 })
+                );
+                mesh.castShadow = !isGhost;
+                group.add(mesh);
+                // 內部反光核心
+                const inner = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.6, 0.6, 0.6),
+                    makeMat(0xe0f2fe, { transparent: true, opacity: 0.45 })
+                );
+                group.add(inner);
+            }
+            else if (typeId === 'carrot_head') {
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 24), makeMat(0xffffff));
+                head.position.y = -0.05;
+                head.castShadow = !isGhost;
+                group.add(head);
+                // 眼睛
+                const eyeMat = makeMat(0x1e293b, { roughness: 0.3 });
+                const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), eyeMat);
+                eyeL.position.set(-0.14, 0.08, 0.36);
+                const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), eyeMat);
+                eyeR.position.set(0.14, 0.08, 0.36);
+                // 腮紅
+                const blushMat = makeMat(0xfda4af);
+                const blushL = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 12), blushMat);
+                blushL.scale.set(1, 0.6, 0.5);
+                blushL.position.set(-0.22, -0.02, 0.34);
+                const blushR = blushL.clone();
+                blushR.position.set(0.22, -0.02, 0.34);
+                // 紅蘿蔔鼻子
+                const nose = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.35, 12), makeMat(0xf97316));
+                nose.rotation.x = Math.PI / 2;
+                nose.position.set(0, -0.02, 0.52);
+                group.add(eyeL, eyeR, blushL, blushR, nose);
+            }
+            else if (typeId === 'top_hat') {
+                const hatMat = makeMat(0x334155, { roughness: 0.6 });
+                const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.08, 24), hatMat);
+                brim.position.y = -0.35;
+                brim.castShadow = !isGhost;
+                const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.52, 24), hatMat);
+                crown.position.y = -0.06;
+                crown.castShadow = !isGhost;
+                const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.265, 0.26, 0.12, 24), makeMat(0xef4444));
+                ribbon.position.y = -0.24;
+                group.add(brim, crown, ribbon);
+            }
+            else if (typeId === 'pine_tree') {
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.35, 10), makeMat(0x92400e));
+                trunk.position.y = -0.3;
+                trunk.castShadow = !isGhost;
+                const leafMat = makeMat(0x16a34a);
+                const snowMat = makeMat(0xffffff);
+                const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.55, 8), leafMat);
+                c1.position.y = 0.05;
+                c1.castShadow = !isGhost;
+                const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.48, 8), leafMat);
+                c2.position.y = 0.36;
+                c2.castShadow = !isGhost;
+                const tip = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.24, 8), snowMat);
+                tip.position.y = 0.52;
+                group.add(trunk, c1, c2, tip);
+            }
+            else if (typeId === 'flag') {
+                const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.96, 10), makeMat(0xf59e0b));
+                pole.castShadow = !isGhost;
+                const flagGeo = new THREE.ConeGeometry(0.25, 0.52, 3);
+                const flag = new THREE.Mesh(flagGeo, makeMat(0xf43f5e));
+                flag.rotation.z = -Math.PI / 2;
+                flag.scale.set(1, 1, 0.3);
+                flag.position.set(0.26, 0.26, 0);
+                flag.castShadow = !isGhost;
+                const topBall = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 12), makeMat(0xfbbf24));
+                topBall.position.y = 0.48;
+                group.add(pole, flag, topBall);
+            }
+
+            group.userData = { type: typeId, isGhost };
+            return group;
+        }
+
+        // --- 初始化 Three.js 場景 ---
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xc8e7ff);
+            scene.fog = new THREE.FogExp2(0xc8e7ff, 0.025);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(7.5, 7, 8.5);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // 控制器 (支援滑鼠與觸控旋轉/縮放)
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.08;
+            controls.maxPolarAngle = Math.PI / 2 - 0.05;
+            controls.minDistance = 3.5;
+            controls.maxDistance = 24;
+            controls.target.set(0, 1.2, 0);
+
+            // 燈光設計
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xfff7ed, 0.9);
+            dirLight.position.set(8, 16, 10);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 1;
+            dirLight.shadow.camera.far = 40;
+            const d = 10;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            dirLight.shadow.bias = -0.0005;
+            scene.add(dirLight);
+
+            const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.35);
+            fillLight.position.set(-8, 6, -6);
+            scene.add(fillLight);
+
+            // 雪地基底圓盤
+            const groundGeo = new THREE.CylinderGeometry(8.5, 9.2, 1.2, 48);
+            const groundMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.95 });
+            groundMesh = new THREE.Mesh(groundGeo, groundMat);
+            groundMesh.position.y = -0.6;
+            groundMesh.receiveShadow = true;
+            groundMesh.name = 'ground';
+            scene.add(groundMesh);
+
+            // 可愛的積木拼裝網格
+            gridHelper = new THREE.GridHelper(10, 10, 0x93c5fd, 0xcbd5e1);
+            gridHelper.position.y = 0.01;
+            scene.add(gridHelper);
+
+            // 背景裝飾雪丘
+            const hillMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 1 });
+            for (let i = 0; i < 6; i++) {
+                const angle = (i / 6) * Math.PI * 2;
+                const hill = new THREE.Mesh(new THREE.SphereGeometry(4 + Math.random() * 2, 16, 16), hillMat);
+                hill.position.set(Math.cos(angle) * 18, -2.5, Math.sin(angle) * 18);
+                hill.scale.y = 0.6;
+                scene.add(hill);
+            }
+
+            // 建立下雪粒子系統
+            createSnowParticles();
+
+            // 建立半透明預覽積木 (Ghost)
+            updateGhostMesh();
+
+            raycaster = new THREE.Raycaster();
+            pointer = new THREE.Vector2();
+
+            // 監聽事件
+            window.addEventListener('resize', onWindowResize);
+            renderer.domElement.addEventListener('pointermove', onPointerMove);
+            renderer.domElement.addEventListener('pointerdown', onPointerDown);
+            renderer.domElement.addEventListener('pointerup', onPointerUp);
+            window.addEventListener('keydown', onKeyDown);
+        }
+
+        // --- 下雪天氣粒子 ---
+        function createSnowParticles() {
+            const count = 800;
+            const geo = new THREE.BufferGeometry();
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * 28;
+                positions[i * 3 + 1] = Math.random() * 18;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * 28;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const mat = new THREE.PointsMaterial({
+                color: 0xffffff,
+                size: 0.16,
+                transparent: true,
+                opacity: 0.85
+            });
+            snowParticles = new THREE.Points(geo, mat);
+            scene.add(snowParticles);
+        }
+
+        // --- 更新預覽積木 ---
+        function updateGhostMesh() {
+            if (ghostMesh) scene.remove(ghostMesh);
+            ghostMesh = createBlockMesh(currentPartId, true);
+            ghostMesh.rotation.y = currentRotation;
+            ghostMesh.visible = false;
+            scene.add(ghostMesh);
+        }
+
+        // --- 計算射線交點與吸附網格座標 ---
+        function getHitPlacement(event) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+
+            const targets = [groundMesh, ...placedBlocks.map(b => b.mesh)];
+            const intersects = raycaster.intersectObjects(targets, true);
+
+            if (intersects.length === 0) return null;
+
+            const hit = intersects[0];
+            // 找出被擊中的頂層物件 (地面或積木群組)
+            let hitObj = hit.object;
+            while (hitObj.parent && hitObj.parent !== scene) {
+                hitObj = hitObj.parent;
+            }
+
+            if (currentTool === 'delete') {
+                return hitObj !== groundMesh ? { targetMesh: hitObj } : null;
+            }
+
+            // 放置模式：沿著法向量偏移半格，再四捨五入至整數網格
+            const normal = hit.face.normal.clone();
+            normal.transformDirection(hit.object.matrixWorld);
+            const point = hit.point.clone().add(normal.multiplyScalar(0.45));
+
+            const gx = Math.round(point.x);
+            const gy = Math.max(0, Math.floor(point.y));
+            const gz = Math.round(point.z);
+
+            // 限制在雪地拼裝區域內 (-5 ~ 5)
+            if (Math.abs(gx) > 5 || Math.abs(gz) > 5 || gy > 10) return null;
+
+            return { x: gx, y: gy + 0.5, z: gz, gridPos: { x: gx, y: gy, z: gz } };
+        }
+
+        function onPointerMove(e) {
+            if (isShowcaseMode || currentTool !== 'place') {
+                if (ghostMesh) ghostMesh.visible = false;
+                return;
+            }
+            const place = getHitPlacement(e);
+            if (place) {
+                ghostMesh.position.set(place.x, place.y, place.z);
+                ghostMesh.rotation.y = currentRotation;
+                ghostMesh.visible = true;
+            } else {
+                ghostMesh.visible = false;
+            }
+        }
+
+        function onPointerDown(e) {
+            pointerDownPos = { x: e.clientX, y: e.clientY };
+            isDraggingCamera = false;
+        }
+
+        function onPointerUp(e) {
+            if (isShowcaseMode) return;
+            const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+            if (dist > 6) return; // 視為拖曳旋轉鏡頭，不觸發放置
+
+            const result = getHitPlacement(e);
+            if (!result) return;
+
+            if (currentTool === 'place') {
+                placeBlock(currentPartId, result.gridPos, currentRotation);
+            } else if (currentTool === 'delete' && result.targetMesh) {
+                removeBlock(result.targetMesh);
+            }
+        }
+
+        // --- 放置積木 ---
+        function placeBlock(typeId, gridPos, rotY) {
+            // 避免重複在同一格堆疊
+            const exists = placedBlocks.some(b =>
+                b.gridPos.x === gridPos.x &&
+                b.gridPos.y === gridPos.y &&
+                b.gridPos.z === gridPos.z
+            );
+            if (exists) return;
+
+            const mesh = createBlockMesh(typeId, false);
+            mesh.position.set(gridPos.x, gridPos.y + 0.5, gridPos.z);
+            mesh.rotation.y = rotY;
+            scene.add(mesh);
+
+            const blockData = { mesh, type: typeId, gridPos: { ...gridPos }, rotY };
+            placedBlocks.push(blockData);
+            historyStack.push({ action: 'add', block: blockData });
+
+            sfx.playPop(340 + gridPos.y * 45);
+            updateUI();
+        }
+
+        // --- 移除積木 ---
+        function removeBlock(targetMesh) {
+            const idx = placedBlocks.findIndex(b => b.mesh === targetMesh);
+            if (idx === -1) return;
+            const [removed] = placedBlocks.splice(idx, 1);
+            scene.remove(removed.mesh);
+            historyStack.push({ action: 'remove', block: removed });
+            sfx.playDelete();
+            updateUI();
+        }
+
+        // --- 復原 ---
+        function undoLast() {
+            if (historyStack.length === 0) return;
+            const last = historyStack.pop();
+            if (last.action === 'add') {
+                const idx = placedBlocks.indexOf(last.block);
+                if (idx !== -1) placedBlocks.splice(idx, 1);
+                scene.remove(last.block.mesh);
+                sfx.playDelete();
+            } else if (last.action === 'remove') {
+                scene.add(last.block.mesh);
+                placedBlocks.push(last.block);
+                sfx.playPop(380);
+            }
+            updateUI();
+        }
+
+        // --- 清空 ---
+        function clearAll() {
+            if (placedBlocks.length === 0) return;
+            placedBlocks.forEach(b => scene.remove(b.mesh));
+            placedBlocks = [];
+            historyStack = [];
+            sfx.playDelete();
+            updateUI();
+        }
+
+        // --- 旋轉積木 ---
+        function rotateCurrentPart() {
+            currentRotation = (currentRotation + Math.PI / 2) % (Math.PI * 2);
+            if (ghostMesh) ghostMesh.rotation.y = currentRotation;
+            sfx.playPop(520);
+        }
+
+        function onKeyDown(e) {
+            if (e.key === 'r' || e.key === 'R') rotateCurrentPart();
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') undoLast();
+        }
+
+        // --- 天氣切換 ---
+        function toggleWeather() {
+            weatherMode = (weatherMode + 1) % 3;
+            const icon = document.getElementById('weather-icon');
+            const text = document.getElementById('weather-text');
+            if (weatherMode === 0) {
+                scene.background = new THREE.Color(0xbae6fd);
+                scene.fog.color.set(0xbae6fd);
+                snowParticles.visible = false;
+                icon.textContent = '☀️';
+                text.textContent = '晴天';
+            } else if (weatherMode === 1) {
+                scene.background = new THREE.Color(0xc8e7ff);
+                scene.fog.color.set(0xc8e7ff);
+                snowParticles.visible = true;
+                icon.textContent = '❄️';
+                text.textContent = '下雪';
+            } else {
+                scene.background = new THREE.Color(0x1e293b);
+                scene.fog.color.set(0x1e293b);
+                snowParticles.visible = true;
+                icon.textContent = '🌌';
+                text.textContent = '極光夜';
+            }
+            sfx.playPop(460);
+        }
+
+        // --- 展示模式切換 ---
+        function setShowcaseMode(enabled) {
+            isShowcaseMode = enabled;
+            gridHelper.visible = !enabled;
+            if (ghostMesh) ghostMesh.visible = false;
+            document.getElementById('builder-ui').classList.toggle('hidden', enabled);
+            document.getElementById('quest-panel').classList.toggle('hidden', enabled);
+            document.getElementById('showcase-banner').classList.toggle('hidden', !enabled);
+            controls.autoRotate = enabled;
+            controls.autoRotateSpeed = 1.6;
+            sfx.playPop(enabled ? 600 : 350);
+        }
+
+        // --- 更新任務進度與 UI ---
+        function updateUI() {
+            document.getElementById('block-count').textContent = placedBlocks.length;
+
+            const quest = QUESTS[currentQuestIndex];
+            document.getElementById('quest-level').textContent = quest.id;
+            document.getElementById('quest-title').textContent = quest.title;
+
+            const reqContainer = document.getElementById('quest-requirements');
+            reqContainer.innerHTML = '';
+
+            let allDone = true;
+            quest.reqs.forEach(req => {
+                const count = placedBlocks.filter(b => b.type === req.type).length;
+                const done = count >= req.count;
+                if (!done) allDone = false;
+
+                const badge = document.createElement('span');
+                badge.className = `px-2 py-0.5 rounded-full border ${
+                    done
+                        ? 'bg-emerald-100 text-emerald-700 border-emerald-300'
+                        : 'bg-white/70 text-slate-600 border-slate-200'
+                }`;
+                badge.textContent = `${done ? '✅' : '▫️'} ${req.label} ${Math.min(count, req.count)}/${req.count}`;
+                reqContainer.appendChild(badge);
+            });
+
+            const nextBtn = document.getElementById('btn-next-quest');
+            if (allDone) {
+                if (currentQuestIndex < QUESTS.length - 1) {
+                    nextBtn.classList.remove('hidden');
+                }
+                if (!questCompletedFlags[currentQuestIndex]) {
+                    questCompletedFlags[currentQuestIndex] = true;
+                    sfx.playFanfare();
+                    showToast('關卡完成！🎉', `你成功完成了「${quest.title}」！可以點選展示模式欣賞，或挑戰下一關。`);
+                }
+            } else {
+                nextBtn.classList.add('hidden');
+            }
+        }
+
+        function showToast(title, desc) {
+            document.getElementById('toast-title').textContent = title;
+            document.getElementById('toast-desc').textContent = desc;
+            document.getElementById('toast-message').classList.remove('hidden');
+        }
+
+        // --- 渲染積木選擇托盤 ---
+        function renderPalette() {
+            const palette = document.getElementById('parts-palette');
+            palette.innerHTML = '';
+            BLOCK_TYPES.forEach(part => {
+                const btn = document.createElement('button');
+                btn.className = `part-card flex flex-col items-center justify-center w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-2xl border-2 bg-white/90 border-sky-100 shrink-0 ${
+                    part.id === currentPartId ? 'active' : ''
+                }`;
+                btn.innerHTML = `
+                    <span class="text-2xl sm:text-3xl leading-none mb-1">${part.icon}</span>
+                    <span class="text-[10px] sm:text-[11px] font-bold text-slate-700 leading-none">${part.name}</span>
+                `;
+                btn.addEventListener('click', () => {
+                    currentPartId = part.id;
+                    currentTool = 'place';
+                    updateToolButtons();
+                    updateGhostMesh();
+                    document.querySelectorAll('.part-card').forEach(el => el.classList.remove('active'));
+                    btn.classList.add('active');
+                    sfx.playPop(420);
+                });
+                palette.appendChild(btn);
+            });
+        }
+
+        function updateToolButtons() {
+            document.getElementById('tool-place').classList.toggle('active', currentTool === 'place');
+            document.getElementById('tool-delete').classList.toggle('active', currentTool === 'delete');
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- 動畫主迴圈 ---
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+
+            // 下雪粒子動畫
+            if (snowParticles && snowParticles.visible) {
+                const pos = snowParticles.geometry.attributes.position.array;
+                for (let i = 0; i < pos.length; i += 3) {
+                    pos[i + 1] -= 0.035;
+                    pos[i] += Math.sin(Date.now() * 0.001 + i) * 0.004;
+                    if (pos[i + 1] < 0) {
+                        pos[i + 1] = 18;
+                    }
+                }
+                snowParticles.geometry.attributes.position.needsUpdate = true;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // --- 綁定 UI 事件並啟動 ---
+        window.onload = function () {
+            initScene();
+            renderPalette();
+            updateUI();
+
+            // 工具列按鈕
+            document.getElementById('tool-place').addEventListener('click', () => {
+                currentTool = 'place';
+                updateToolButtons();
+                sfx.playPop(400);
+            });
+            document.getElementById('tool-delete').addEventListener('click', () => {
+                currentTool = 'delete';
+                updateToolButtons();
+                if (ghostMesh) ghostMesh.visible = false;
+                sfx.playPop(300);
+            });
+            document.getElementById('btn-rotate').addEventListener('click', rotateCurrentPart);
+            document.getElementById('btn-undo').addEventListener('click', undoLast);
+            document.getElementById('btn-clear').addEventListener('click', clearAll);
+            document.getElementById('btn-weather').addEventListener('click', toggleWeather);
+
+            document.getElementById('btn-sound').addEventListener('click', () => {
+                sfx.enabled = !sfx.enabled;
+                document.getElementById('sound-icon').textContent = sfx.enabled ? '🔊' : '🔇';
+            });
+
+            document.getElementById('btn-showcase').addEventListener('click', () => setShowcaseMode(true));
+            document.getElementById('btn-exit-showcase').addEventListener('click', () => setShowcaseMode(false));
+
+            document.getElementById('btn-next-quest').addEventListener('click', () => {
+                if (currentQuestIndex < QUESTS.length - 1) {
+                    currentQuestIndex++;
+                    updateUI();
+                    sfx.playPop(580);
+                }
+            });
+
+            document.getElementById('toast-btn').addEventListener('click', () => {
+                document.getElementById('toast-message').classList.add('hidden');
+            });
+
+            animate();
+        };
+    </script>
+</body>
+</html>

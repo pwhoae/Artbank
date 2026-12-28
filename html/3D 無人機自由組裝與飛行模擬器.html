@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AeroBrick 3D - 無人機自由組裝與飛行模擬器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: 'Inter', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* 清爽毛玻璃卡片 */
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.08), 0 4px 12px -4px rgba(15, 23, 42, 0.04);
+    }
+    .part-card {
+      transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .part-card:hover {
+      transform: translateY(-2px);
+      border-color: #60a5fa;
+      box-shadow: 0 6px 16px -4px rgba(59, 130, 246, 0.16);
+    }
+    .part-card.active {
+      border-color: #2563eb;
+      background: linear-gradient(135deg, rgba(239, 246, 255, 0.98), rgba(219, 234, 254, 0.9));
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22), 0 8px 18px -6px rgba(37, 99, 235, 0.25);
+    }
+    .tab-btn.active {
+      background-color: #2563eb;
+      color: #ffffff;
+      box-shadow: 0 4px 12px -2px rgba(37, 99, 235, 0.35);
+    }
+
+    /* 自訂捲軸 */
+    .thin-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.5); border-radius: 9999px; }
+    .thin-scroll::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.7); }
+
+    /* 虛擬搖桿 */
+    .joystick-pad {
+      position: relative;
+      width: 124px;
+      height: 124px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at center, rgba(255,255,255,0.85) 0%, rgba(226,232,240,0.65) 100%);
+      border: 2px solid rgba(148, 163, 184, 0.5);
+      box-shadow: inset 0 2px 10px rgba(15, 23, 42, 0.08), 0 8px 20px rgba(15, 23, 42, 0.1);
+      touch-action: none;
+    }
+    .joystick-knob {
+      position: absolute;
+      width: 48px;
+      height: 48px;
+      border-radius: 9999px;
+      background: linear-gradient(145deg, #3b82f6, #1d4ed8);
+      border: 3px solid #ffffff;
+      box-shadow: 0 6px 14px rgba(37, 99, 235, 0.4);
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      transition: transform 0.04s linear;
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
+    .pulse-soft { animation: pulseSoft 2s ease-in-out infinite; }
+  </style>
+</head>
+<body>
+
+  <!-- 3D 渲染畫布 -->
+  <div id="canvas-container"></div>
+
+  <!-- 頂部導覽列 -->
+  <header class="fixed top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
+    <!-- 品牌與模式標題 -->
+    <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-md shadow-blue-500/25">
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/>
+          <circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/>
+          <line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/>
+          <line x1="15.5" y1="8.5" x2="8.5" y2="15.5"/>
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-slate-900">AeroBrick 3D</h1>
+          <span id="mode-badge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-blue-100 text-blue-700">組裝模式</span>
+        </div>
+        <p class="text-[11px] text-slate-500 hidden sm:block">LEGO 式無人機自由組裝與物理飛行模擬</p>
+      </div>
+    </div>
+
+    <!-- 中央預設構型快捷鍵 (組裝模式) -->
+    <div id="preset-bar" class="glass-panel rounded-2xl p-1.5 hidden lg:flex items-center gap-1.5 pointer-events-auto">
+      <span class="text-[11px] font-bold text-slate-400 px-2">預設範本</span>
+      <button onclick="loadPreset('quad')" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition">標準四軸</button>
+      <button onclick="loadPreset('hex')" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition">六軸重載</button>
+      <button onclick="loadPreset('mini')" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition">迷你競速</button>
+    </div>
+
+    <!-- 右側操作按鈕 -->
+    <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1.5 pointer-events-auto">
+      <button id="btn-sound" onclick="toggleSound()" title="音效開關" class="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 hover:bg-slate-100 transition">
+        <svg id="icon-sound-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        <svg id="icon-sound-off" class="w-4 h-4 hidden text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+      </button>
+
+      <div id="build-actions" class="flex items-center gap-1.5">
+        <button onclick="undoLastAction()" title="撤銷上一步" class="px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition flex items-center gap-1">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          <span class="hidden sm:inline">撤銷</span>
+        </button>
+        <button onclick="clearAllParts()" title="清除全部" class="px-2.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition flex items-center gap-1">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          <span class="hidden sm:inline">清除</span>
+        </button>
+        <button id="btn-fly" onclick="enterFlightMode()" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-md shadow-blue-500/30 transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          開始飛行
+        </button>
+      </div>
+
+      <div id="flight-actions" class="hidden items-center gap-1.5">
+        <button onclick="cycleCamera()" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
+          視角: <span id="camera-label">跟隨</span>
+        </button>
+        <button onclick="resetFlight()" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">重置</button>
+        <button onclick="exitFlightMode()" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-slate-800 hover:bg-slate-700 transition flex items-center gap-1.5">
+          返回組裝
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 組裝模式 UI ==================== -->
+  <!-- 左側元件庫面板 -->
+  <aside id="build-left-panel" class="fixed top-20 bottom-4 left-3 z-20 w-[290px] sm:w-[310px] glass-panel rounded-3xl flex flex-col overflow-hidden transition-transform duration-300">
+    <!-- 工具列：組裝 / 移除模式 -->
+    <div class="p-3 border-b border-slate-200/80 flex items-center justify-between gap-2">
+      <div class="flex bg-slate-100 p-1 rounded-xl w-full">
+        <button id="tool-add" onclick="setTool('add')" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-blue-600 shadow-sm transition">
+          ＋ 拼裝零件
+        </button>
+        <button id="tool-remove" onclick="setTool('remove')" class="flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-500 hover:text-rose-600 transition">
+          － 拆卸零件
+        </button>
+      </div>
+    </div>
+
+    <!-- 分類標籤 -->
+    <div class="px-3 pt-2.5 pb-1.5 flex gap-1.5 overflow-x-auto thin-scroll">
+      <button class="tab-btn active shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 transition" data-cat="frame" onclick="selectCategory('frame')">機身</button>
+      <button class="tab-btn shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 transition" data-cat="arm" onclick="selectCategory('arm')">機臂</button>
+      <button class="tab-btn shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 transition" data-cat="motor" onclick="selectCategory('motor')">馬達</button>
+      <button class="tab-btn shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 transition" data-cat="prop" onclick="selectCategory('prop')">螺旋槳</button>
+      <button class="tab-btn shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 transition" data-cat="battery" onclick="selectCategory('battery')">電池</button>
+      <button class="tab-btn shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 transition" data-cat="fc" onclick="selectCategory('fc')">飛控</button>
+    </div>
+
+    <!-- 螺旋槳旋轉方向選項 (僅在選擇螺旋槳分類時顯示) -->
+    <div id="prop-dir-bar" class="hidden px-3 py-1.5 items-center justify-between bg-blue-50/70 mx-3 mt-1 rounded-xl border border-blue-100">
+      <span class="text-[11px] font-bold text-blue-800">轉向配置</span>
+      <div class="flex gap-1">
+        <button onclick="setPropDir('auto')" id="pdir-auto" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-600 text-white">自動配對</button>
+        <button onclick="setPropDir('CW')" id="pdir-CW" class="px-2 py-0.5 rounded-lg text-[10px] font-bold text-blue-700 hover:bg-blue-100">CW</button>
+        <button onclick="setPropDir('CCW')" id="pdir-CCW" class="px-2 py-0.5 rounded-lg text-[10px] font-bold text-blue-700 hover:bg-blue-100">CCW</button>
+      </div>
+    </div>
+
+    <!-- 零件卡片列表 -->
+    <div id="parts-list" class="flex-1 overflow-y-auto thin-scroll p-3 space-y-2.5"></div>
+
+    <!-- 行動裝置預設範本 -->
+    <div class="p-2.5 border-t border-slate-200/80 bg-slate-50/70 flex lg:hidden items-center gap-1.5">
+      <button onclick="loadPreset('quad')" class="flex-1 py-1.5 rounded-xl text-[11px] font-bold bg-white border border-slate-200 text-slate-700">標準四軸</button>
+      <button onclick="loadPreset('hex')" class="flex-1 py-1.5 rounded-xl text-[11px] font-bold bg-white border border-slate-200 text-slate-700">六軸重載</button>
+      <button onclick="loadPreset('mini')" class="flex-1 py-1.5 rounded-xl text-[11px] font-bold bg-white border border-slate-200 text-slate-700">迷你競速</button>
+    </div>
+  </aside>
+
+  <!-- 右側結構分析面板 -->
+  <aside id="build-right-panel" class="fixed top-20 right-3 z-20 w-[265px] glass-panel rounded-3xl p-4 hidden md:flex flex-col gap-3">
+    <div class="flex items-center justify-between">
+      <h2 class="text-xs font-extrabold tracking-wider uppercase text-slate-500">即時結構分析</h2>
+      <span id="flight-ready-badge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-700">可起飛</span>
+    </div>
+
+    <!-- 核心數據格 -->
+    <div class="grid grid-cols-2 gap-2">
+      <div class="bg-slate-50/90 rounded-2xl p-2.5 border border-slate-100">
+        <div class="text-[10px] font-semibold text-slate-400">總重量</div>
+        <div class="text-base font-extrabold text-slate-800"><span id="stat-weight">0</span> <span class="text-[10px] font-semibold text-slate-400">g</span></div>
+      </div>
+      <div class="bg-slate-50/90 rounded-2xl p-2.5 border border-slate-100">
+        <div class="text-[10px] font-semibold text-slate-400">總最大推力</div>
+        <div class="text-base font-extrabold text-blue-600"><span id="stat-thrust">0</span> <span class="text-[10px] font-semibold text-blue-400">gf</span></div>
+      </div>
+      <div class="bg-slate-50/90 rounded-2xl p-2.5 border border-slate-100">
+        <div class="text-[10px] font-semibold text-slate-400">推重比 (TWR)</div>
+        <div class="text-base font-extrabold text-slate-800" id="stat-twr">0.00</div>
+      </div>
+      <div class="bg-slate-50/90 rounded-2xl p-2.5 border border-slate-100">
+        <div class="text-[10px] font-semibold text-slate-400">預估續航</div>
+        <div class="text-base font-extrabold text-emerald-600"><span id="stat-time">0</span> <span class="text-[10px] font-semibold text-emerald-500">min</span></div>
+      </div>
+    </div>
+
+    <!-- 重心偏移指示 -->
+    <div class="bg-slate-50/90 rounded-2xl p-2.5 border border-slate-100">
+      <div class="flex items-center justify-between mb-1.5">
+        <span class="text-[10px] font-bold text-slate-500">重心 (CoG) 偏移</span>
+        <span id="stat-cog-text" class="text-[10px] font-bold text-emerald-600">平衡</span>
+      </div>
+      <div class="relative w-full h-16 rounded-xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden">
+        <div class="absolute inset-x-0 h-[1px] bg-slate-200"></div>
+        <div class="absolute inset-y-0 w-[1px] bg-slate-200"></div>
+        <div class="w-4 h-4 rounded-full border border-dashed border-slate-300"></div>
+        <div id="cog-dot" class="absolute w-3 h-3 rounded-full bg-emerald-500 shadow ring-2 ring-white transition-all duration-200"></div>
+      </div>
+    </div>
+
+    <!-- 元件數量統計 -->
+    <div class="flex flex-wrap gap-1.5 text-[10px] font-bold text-slate-600">
+      <span class="px-2 py-1 rounded-lg bg-slate-100">機身 <b id="cnt-frame">0</b></span>
+      <span class="px-2 py-1 rounded-lg bg-slate-100">機臂 <b id="cnt-arm">0</b></span>
+      <span class="px-2 py-1 rounded-lg bg-slate-100">馬達 <b id="cnt-motor">0</b></span>
+      <span class="px-2 py-1 rounded-lg bg-slate-100">螺旋槳 <b id="cnt-prop">0</b></span>
+      <span class="px-2 py-1 rounded-lg bg-slate-100">電池 <b id="cnt-battery">0</b></span>
+      <span class="px-2 py-1 rounded-lg bg-slate-100">飛控 <b id="cnt-fc">0</b></span>
+    </div>
+
+    <!-- 驗證警示區 -->
+    <div id="validation-box" class="rounded-2xl p-2.5 text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80 leading-relaxed">
+      ✅ 結構完整，可隨時開始模擬飛行！
+    </div>
+  </aside>
+
+  <!-- 底部組裝提示 -->
+  <div id="build-hint" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-10 pointer-events-none hidden sm:flex items-center gap-2 glass-panel px-4 py-2 rounded-full text-xs font-medium text-slate-600">
+    <span class="w-2.5 h-2.5 rounded-full bg-blue-500 pulse-soft"></span>
+    <span id="hint-text">點擊 3D 場景中的藍色圓點（Snap Point）即可吸附拼裝零件 · 右鍵或拖曳旋轉視角</span>
+  </div>
+
+  <!-- ==================== 飛行模式 HUD ==================== -->
+  <div id="flight-hud" class="hidden fixed inset-0 z-20 pointer-events-none">
+    <!-- 左上飛行遙測數據 -->
+    <div class="fixed top-20 left-3 glass-panel rounded-3xl p-4 w-52 sm:w-56 flex flex-col gap-2.5">
+      <div class="flex items-center justify-between border-b border-slate-200/70 pb-1.5">
+        <span class="text-[11px] font-extrabold text-slate-500 tracking-wider">飛行遙測 HUD</span>
+        <span id="hud-mode-tag" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">手動</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-center">
+        <div class="bg-slate-50 rounded-xl p-2">
+          <div class="text-[10px] text-slate-400 font-semibold">高度</div>
+          <div class="text-lg font-black text-slate-800"><span id="hud-alt">0.0</span><span class="text-[10px] text-slate-400 ml-0.5">m</span></div>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-2">
+          <div class="text-[10px] text-slate-400 font-semibold">速度</div>
+          <div class="text-lg font-black text-slate-800"><span id="hud-spd">0.0</span><span class="text-[10px] text-slate-400 ml-0.5">m/s</span></div>
+        </div>
+      </div>
+
+      <!-- 油門條 -->
+      <div>
+        <div class="flex justify-between text-[11px] font-bold mb-1">
+          <span class="text-slate-500">油門 (Throttle)</span>
+          <span class="text-blue-600"><span id="hud-thr">0</span>%</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+          <div id="hud-thr-bar" class="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full transition-all duration-75" style="width:0%"></div>
+        </div>
+      </div>
+
+      <!-- 電量條 -->
+      <div>
+        <div class="flex justify-between text-[11px] font-bold mb-1">
+          <span class="text-slate-500">剩餘電量</span>
+          <span id="hud-bat-text" class="text-emerald-600">100%</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+          <div id="hud-bat-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-150" style="width:100%"></div>
+        </div>
+      </div>
+
+      <!-- 姿態角 -->
+      <div class="grid grid-cols-3 gap-1 pt-1 text-center text-[10px] font-bold text-slate-600">
+        <div class="bg-slate-50 rounded-lg py-1">P <span id="hud-pitch">0°</span></div>
+        <div class="bg-slate-50 rounded-lg py-1">R <span id="hud-roll">0°</span></div>
+        <div class="bg-slate-50 rounded-lg py-1">Y <span id="hud-yaw">0°</span></div>
+      </div>
+      <div class="text-[10px] font-semibold text-slate-500 flex justify-between pt-0.5">
+        <span>推重比 TWR</span>
+        <span id="hud-twr" class="text-slate-800 font-bold">0.00</span>
+      </div>
+    </div>
+
+    <!-- 右上快捷飛行控制 -->
+    <div class="fixed top-20 right-3 flex flex-col gap-2 pointer-events-auto">
+      <button id="btn-hover" onclick="toggleAutoHover()" class="glass-panel px-3.5 py-2 rounded-2xl text-xs font-bold text-slate-700 hover:bg-blue-50 transition flex items-center gap-1.5">
+        <span id="hover-dot" class="w-2.5 h-2.5 rounded-full bg-slate-300"></span>
+        一鍵懸停
+      </button>
+      <button onclick="levelDrone()" class="glass-panel px-3.5 py-2 rounded-2xl text-xs font-bold text-slate-700 hover:bg-blue-50 transition">
+        自動平衡
+      </button>
+      <div class="glass-panel px-3 py-2 rounded-2xl text-[10px] text-slate-500 leading-relaxed hidden sm:block">
+        <div><b>W / S</b>：油門升降</div>
+        <div><b>A / D</b>：左右轉向 (Yaw)</div>
+        <div><b>↑ ↓ ← →</b>：傾斜飛行</div>
+        <div><b>Space</b>：切換懸停</div>
+      </div>
+    </div>
+
+    <!-- 底部左右虛擬搖桿 -->
+    <div class="fixed bottom-5 left-5 right-5 flex items-end justify-between pointer-events-none">
+      <div class="flex flex-col items-center gap-1.5 pointer-events-auto">
+        <div id="joy-left" class="joystick-pad">
+          <div class="joystick-knob"></div>
+        </div>
+        <span class="glass-panel px-2.5 py-0.5 rounded-full text-[10px] font-bold text-slate-600">油門 / 轉向 (WASD)</span>
+      </div>
+
+      <div class="flex flex-col items-center gap-1.5 pointer-events-auto">
+        <div id="joy-right" class="joystick-pad">
+          <div class="joystick-knob"></div>
+        </div>
+        <span class="glass-panel px-2.5 py-0.5 rounded-full text-[10px] font-bold text-slate-600">俯仰 / 橫滾 (方向鍵)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 輕量通知 Toast -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 -translate-y-2">
+    <div class="glass-panel rounded-full px-4 py-2 text-xs font-bold text-slate-800 shadow-lg flex items-center gap-2">
+      <span id="toast-text">提示訊息</span>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 零件資料庫定義 (LEGO 風格屬性與數值)
+    // =========================================================================
+    const PARTS_DB = {
+      // 機身 (Frame)
+      frame_quad: {
+        id: 'frame_quad', cat: 'frame', name: '標準四軸核心艙',
+        desc: '經典對稱四軸底座，相容 4 組機臂與頂部擴充',
+        weight: 120, thrust: 0, capacity: 0, drain: 0, color: 0x3b82f6,
+        slots: 4, shape: 'quad'
+      },
+      frame_x: {
+        id: 'frame_x', cat: 'frame', name: '輕量十字機身',
+        desc: '極致輕量化競技核心，適合迷你競速配置',
+        weight: 68, thrust: 0, capacity: 0, drain: 0, color: 0xef4444,
+        slots: 4, shape: 'cross'
+      },
+      frame_hex: {
+        id: 'frame_hex', cat: 'frame', name: '重型六邊形核心',
+        desc: '高剛性六軸平台，可承載重型馬達與大容量電池',
+        weight: 210, thrust: 0, capacity: 0, drain: 0, color: 0x334155,
+        slots: 6, shape: 'hex'
+      },
+
+      // 機臂 (Arm)
+      arm_std: {
+        id: 'arm_std', cat: 'arm', name: '標準直臂',
+        desc: '均衡強度與長度的經典積木機臂',
+        weight: 32, thrust: 0, capacity: 0, drain: 0, color: 0x64748b,
+        length: 2.35
+      },
+      arm_long: {
+        id: 'arm_long', cat: 'arm', name: '加長碳纖維臂',
+        desc: '大軸距高穩定度，可容納大型螺旋槳',
+        weight: 46, thrust: 0, capacity: 0, drain: 0, color: 0x1e293b,
+        length: 3.05
+      },
+      arm_short: {
+        id: 'arm_short', cat: 'arm', name: '輕量短臂',
+        desc: '緊湊軸距，翻滾反應極度靈敏',
+        weight: 19, thrust: 0, capacity: 0, drain: 0, color: 0xf97316,
+        length: 1.75
+      },
+
+      // 馬達 (Motor)
+      motor_fast: {
+        id: 'motor_fast', cat: 'motor', name: '高轉速馬達',
+        desc: '輕量高 KV 值，提供敏捷的爆發推力',
+        weight: 28, thrust: 0, thrustMult: 1.25, capacity: 0, drain: 5.5, color: 0xe11d48
+      },
+      motor_heavy: {
+        id: 'motor_heavy', cat: 'motor', name: '重載馬達',
+        desc: '高扭矩無刷馬達，適合重型多軸起降',
+        weight: 56, thrust: 0, thrustMult: 1.6, capacity: 0, drain: 6.8, color: 0x0f172a
+      },
+      motor_bal: {
+        id: 'motor_bal', cat: 'motor', name: '均衡型馬達',
+        desc: '效率與推力平衡，適合長續航巡航',
+        weight: 38, thrust: 0, thrustMult: 1.0, capacity: 0, drain: 3.6, color: 0x0284c7
+      },
+
+      // 螺旋槳 (Propeller)
+      prop_2: {
+        id: 'prop_2', cat: 'prop', name: '雙葉競速槳',
+        desc: '低阻力高轉速，適合競速衝刺',
+        weight: 8, thrust: 320, blades: 2, radius: 0.95, drain: 0.6, color: 0xef4444
+      },
+      prop_3: {
+        id: 'prop_3', cat: 'prop', name: '三葉平衡槳',
+        desc: '抓風與操控平衡的萬用配置',
+        weight: 12, thrust: 430, blades: 3, radius: 1.05, drain: 1.0, color: 0x2563eb
+      },
+      prop_4: {
+        id: 'prop_4', cat: 'prop', name: '四葉高推力靜音槳',
+        desc: '超大推力與安靜運轉，適合重載航拍',
+        weight: 17, thrust: 560, blades: 4, radius: 1.18, drain: 1.4, color: 0x0d9488
+      },
+
+      // 電池 (Battery)
+      bat_3s: {
+        id: 'bat_3s', cat: 'battery', name: '輕量 3S LiPo',
+        desc: '11.1V 輕巧電池，適合短途競速',
+        weight: 110, thrust: 0, capacity: 1500, drain: 0, color: 0x22c55e
+      },
+      bat_4s: {
+        id: 'bat_4s', cat: 'battery', name: '標準 4S LiPo',
+        desc: '14.8V 主流容量，平衡續航與重量',
+        weight: 195, thrust: 0, capacity: 3200, drain: 0, color: 0x3b82f6
+      },
+      bat_6s: {
+        id: 'bat_6s', cat: 'battery', name: '大容量 6S LiPo',
+        desc: '22.2V 高能量密度，重載與長續航首選',
+        weight: 340, thrust: 0, capacity: 5500, drain: 0, color: 0xf59e0b
+      },
+
+      // 飛控 (Flight Controller)
+      fc_basic: {
+        id: 'fc_basic', cat: 'fc', name: '基礎穩定型飛控',
+        desc: '穩定好上手，自動阻尼修正姿態',
+        weight: 18, thrust: 0, capacity: 0, drain: 0.4, color: 0x10b981,
+        agility: 1.0, damping: 0.92, tiltMax: 0.48
+      },
+      fc_race: {
+        id: 'fc_race', cat: 'fc', name: '競速敏捷型飛控',
+        desc: '超高角速度與大傾角，專為穿越機打造',
+        weight: 14, thrust: 0, capacity: 0, drain: 0.6, color: 0xec4899,
+        agility: 1.65, damping: 0.88, tiltMax: 0.72
+      },
+      fc_cine: {
+        id: 'fc_cine', cat: 'fc', name: '航拍自動平穩飛控',
+        desc: '極致柔順與超強抗偏移，適合平穩拍攝',
+        weight: 26, thrust: 0, capacity: 0, drain: 0.7, color: 0x6366f1,
+        agility: 0.78, damping: 0.96, tiltMax: 0.34
+      }
+    };
+
+    // =========================================================================
+    // 2. Web Audio API 音效合成器 (卡榫音效 + 馬達嗡鳴)
+    // =========================================================================
+    let audioCtx = null;
+    let soundEnabled = true;
+    let motorOsc1 = null, motorOsc2 = null, motorGain = null;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playSnapSound(isRemove = false) {
+      if (!soundEnabled) return;
+      ensureAudio();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = isRemove ? 'triangle' : 'sine';
+      if (isRemove) {
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.08);
+      } else {
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(980, now + 0.045);
+      }
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    }
+
+    function startMotorAudio() {
+      if (!soundEnabled) return;
+      ensureAudio();
+      if (motorOsc1) return;
+      motorOsc1 = audioCtx.createOscillator();
+      motorOsc2 = audioCtx.createOscillator();
+      motorGain = audioCtx.createGain();
+      const filter = audioCtx.createBiquadFilter();
+
+      motorOsc1.type = 'sawtooth';
+      motorOsc2.type = 'triangle';
+      motorOsc1.frequency.value = 65;
+      motorOsc2.frequency.value = 130;
+
+      filter.type = 'lowpass';
+      filter.frequency.value = 320;
+      motorGain.gain.value = 0.001;
+
+      motorOsc1.connect(filter);
+      motorOsc2.connect(filter);
+      filter.connect(motorGain);
+      motorGain.connect(audioCtx.destination);
+
+      motorOsc1.start();
+      motorOsc2.start();
+    }
+
+    function updateMotorAudio(throttle) {
+      if (!motorGain || !audioCtx) return;
+      if (!soundEnabled || mode !== 'flight') {
+        motorGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.05);
+        return;
+      }
+      const freq = 60 + throttle * 210;
+      motorOsc1.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.06);
+      motorOsc2.frequency.setTargetAtTime(freq * 2.02, audioCtx.currentTime, 0.06);
+      motorGain.gain.setTargetAtTime(Math.min(0.11, 0.012 + throttle * 0.085), audioCtx.currentTime, 0.06);
+    }
+
+    function stopMotorAudio() {
+      if (motorOsc1) {
+        try { motorOsc1.stop(); motorOsc2.stop(); } catch (e) {}
+        motorOsc1.disconnect();
+        motorOsc2.disconnect();
+        motorOsc1 = null;
+        motorOsc2 = null;
+        motorGain = null;
+      }
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('icon-sound-on').classList.toggle('hidden', !soundEnabled);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', soundEnabled);
+      if (!soundEnabled && motorGain) {
+        motorGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.04);
+      }
+    }
+
+    // =========================================================================
+    // 3. 狀態與全域變數
+    // =========================================================================
+    let mode = 'build'; // 'build' | 'flight'
+    let currentCategory = 'frame';
+    let selectedPartId = 'frame_quad';
+    let currentTool = 'add'; // 'add' | 'remove'
+    let propDirMode = 'auto'; // 'auto' | 'CW' | 'CCW'
+
+    // 無人機結構資料模型
+    let droneData = {
+      frame: null,        // partId
+      fc: null,           // partId
+      battery: null,      // partId
+      arms: {}            // { [slotIndex]: { armId, motorId, propId, propDir } }
+    };
+    let historyStack = [];
+
+    // 計算統計結果
+    let droneStats = {
+      weight: 0, thrust: 0, twr: 0, flightTime: 0,
+      cogX: 0, cogZ: 0, canFly: false, issues: [],
+      agility: 1, damping: 0.92, tiltMax: 0.48,
+      batteryCap: 0, drainRate: 1
+    };
+
+    // Three.js 核心物件
+    let scene, camera, renderer, controls;
+    let buildEnvGroup, flightEnvGroup;
+    let droneRoot, propMeshes = [];
+    let snapPointsGroup, snapMarkers = [];
+    let raycaster = new THREE.Raycaster();
+    let pointer = new THREE.Vector2();
+    let animScales = [];
+
+    // 飛行狀態
+    let flightState = {
+      pos: new THREE.Vector3(0, 0.65, 0),
+      vel: new THREE.Vector3(),
+      yaw: 0, pitch: 0, roll: 0,
+      throttle: 0,
+      batteryPct: 100,
+      autoHover: false,
+      cameraMode: 0 // 0: 跟隨, 1: FPV, 2: 自由
+    };
+    let keys = {};
+    let joyLeft = { x: 0, y: 0 };
+    let joyRight = { x: 0, y: 0 };
+    let clock = new THREE.Clock();
+
+    // =========================================================================
+    // 4. 初始化 3D 場景 (淺色科技工作台 + 試飛場)
+    // =========================================================================
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xeef4fb);
+      scene.fog = new THREE.Fog(0xeef4fb, 40, 180);
+
+      camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 300);
+      camera.position.set(7.5, 5.8, 8.2);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.minDistance = 2.5;
+      controls.maxDistance = 28;
+      controls.maxPolarAngle = Math.PI / 2 - 0.03;
+
+      // 燈光系統 (清爽柔和明亮)
+      const hemi = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.95);
+      hemi.position.set(0, 40, 0);
+      scene.add(hemi);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      dirLight.position.set(16, 28, 18);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 2;
+      dirLight.shadow.camera.far = 90;
+      const d = 22;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      // 組裝模式環境
+      buildEnvGroup = new THREE.Group();
+      const buildGrid = new THREE.GridHelper(28, 28, 0x94a3b8, 0xdbeafe);
+      buildGrid.position.y = -0.01;
+      buildEnvGroup.add(buildGrid);
+
+      const platformGeo = new THREE.CylinderGeometry(5.5, 5.8, 0.14, 48);
+      const platformMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7, metalness: 0.05 });
+      const platform = new THREE.Mesh(platformGeo, platformMat);
+      platform.position.y = -0.08;
+      platform.receiveShadow = true;
+      buildEnvGroup.add(platform);
+      scene.add(buildEnvGroup);
+
+      // 飛行試飛場環境
+      flightEnvGroup = new THREE.Group();
+      flightEnvGroup.visible = false;
+      buildFlightField();
+      scene.add(flightEnvGroup);
+
+      // 無人機主容器與連接點容器
+      droneRoot = new THREE.Group();
+      droneRoot.position.y = 1.2;
+      scene.add(droneRoot);
+
+      snapPointsGroup = new THREE.Group();
+      droneRoot.add(snapPointsGroup);
+
+      // 事件監聽
+      window.addEventListener('resize', onResize);
+      renderer.domElement.addEventListener('pointerdown', onPointerDown);
+      renderer.domElement.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('keyup', onKeyUp);
+      setupJoysticks();
+
+      // 預設載入標準四軸
+      selectCategory('frame');
+      loadPreset('quad', true);
+      animate();
+    }
+
+    // 建立明亮開闊的 3D 試飛場
+    function buildFlightField() {
+      const groundGeo = new THREE.PlaneGeometry(360, 360);
+      const groundMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.95 });
+      const ground = new THREE.Mesh(groundGeo, groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      flightEnvGroup.add(ground);
+
+      const grid = new THREE.GridHelper(240, 60, 0x94a3b8, 0xcbd5e1);
+      grid.position.y = 0.02;
+      flightEnvGroup.add(grid);
+
+      // 起飛停機坪 H 標記
+      const padGeo = new THREE.CylinderGeometry(2.6, 2.8, 0.08, 32);
+      const padMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.5 });
+      const pad = new THREE.Mesh(padGeo, padMat);
+      pad.position.y = 0.04;
+      pad.receiveShadow = true;
+      flightEnvGroup.add(pad);
+
+      // 穿越門
+      const gatePositions = [
+        { x: 0, z: -18, y: 4, rot: 0, color: 0xf97316 },
+        { x: 14, z: -34, y: 5.5, rot: -0.35, color: 0x2563eb },
+        { x: -12, z: -48, y: 6.5, rot: 0.4, color: 0x10b981 },
+        { x: 0, z: -65, y: 4.5, rot: 0, color: 0x8b5cf6 }
+      ];
+      gatePositions.forEach(g => {
+        const torus = new THREE.Mesh(
+          new THREE.TorusGeometry(3.2, 0.25, 12, 36),
+          new THREE.MeshStandardMaterial({ color: g.color, roughness: 0.35 })
+        );
+        torus.position.set(g.x, g.y, g.z);
+        torus.rotation.y = g.rot;
+        torus.castShadow = true;
+        flightEnvGroup.add(torus);
+      });
+
+      // 高度參考柱
+      const pillarColors = [0x94a3b8, 0x60a5fa, 0x34d399, 0xfbbf24];
+      for (let i = 0; i < 12; i++) {
+        const angle = (i / 12) * Math.PI * 2;
+        const dist = 28 + (i % 3) * 14;
+        const h = 4 + (i % 4) * 3.5;
+        const pillar = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, h, 1.1),
+          new THREE.MeshStandardMaterial({ color: pillarColors[i % pillarColors.length], roughness: 0.6 })
+        );
+        pillar.position.set(Math.cos(angle) * dist, h / 2, Math.sin(angle) * dist);
+        pillar.castShadow = true;
+        pillar.receiveShadow = true;
+        flightEnvGroup.add(pillar);
+      }
+    }
+
+    // =========================================================================
+    // 5. LEGO 風格 3D 幾何模型建構
+    // =========================================================================
+    function addStuds(parent, positions, y, color) {
+      const studGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.12, 16);
+      const studMat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.1 });
+      positions.forEach(([x, z]) => {
+        const stud = new THREE.Mesh(studGeo, studMat);
+        stud.position.set(x, y, z);
+        stud.castShadow = true;
+        parent.add(stud);
+      });
+    }
+
+    function getArmAngles(frameId) {
+      const f = PARTS_DB[frameId];
+      if (!f) return [];
+      if (f.shape === 'hex') {
+        return [0, 60, 120, 180, 240, 300].map(d => d * Math.PI / 180);
+      }
+      if (f.shape === 'cross') {
+        return [0, 90, 180, 270].map(d => d * Math.PI / 180);
+      }
+      return [45, 135, 225, 315].map(d => d * Math.PI / 180);
+    }
+
+    function rebuildDroneMesh(animatePop = false) {
+      // 清空舊模型
+      while (droneRoot.children.length > 0) {
+        const ch = droneRoot.children[0];
+        if (ch === snapPointsGroup) break;
+        droneRoot.remove(ch);
+      }
+      // 保留 snapPointsGroup 並重置
+      snapPointsGroup.clear();
+      snapMarkers = [];
+      propMeshes = [];
+
+      const modelGroup = new THREE.Group();
+      droneRoot.add(modelGroup);
+
+      // 1. 機身
+      if (droneData.frame) {
+        const fp = PARTS_DB[droneData.frame];
+        const mat = new THREE.MeshStandardMaterial({ color: fp.color, roughness: 0.35, metalness: 0.15 });
+        let bodyMesh;
+        if (fp.shape === 'hex') {
+          bodyMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 0.42, 6), mat);
+        } else if (fp.shape === 'cross') {
+          bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.36, 1.5), mat);
+        } else {
+          bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.42, 1.9), mat);
+        }
+        bodyMesh.castShadow = true;
+        bodyMesh.receiveShadow = true;
+        bodyMesh.userData = { partType: 'frame' };
+        modelGroup.add(bodyMesh);
+
+        // LEGO 凸點裝飾
+        addStuds(modelGroup, [[-0.5,-0.5],[0.5,-0.5],[-0.5,0.5],[0.5,0.5]], 0.27, fp.color);
+
+        // 機頭方向指示箭頭
+        const nose = new THREE.Mesh(
+          new THREE.ConeGeometry(0.24, 0.45, 4),
+          new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.3 })
+        );
+        nose.rotation.x = -Math.PI / 2;
+        nose.position.set(0, 0.22, -1.05);
+        modelGroup.add(nose);
+      }
+
+      // 2. 飛控 (安裝於頂部中央)
+      if (droneData.fc) {
+        const fc = PARTS_DB[droneData.fc];
+        const fcMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.75, 0.26, 0.75),
+          new THREE.MeshStandardMaterial({ color: fc.color, roughness: 0.3, metalness: 0.2 })
+        );
+        fcMesh.position.set(0, 0.36, 0);
+        fcMesh.castShadow = true;
+        fcMesh.userData = { partType: 'fc' };
+        modelGroup.add(fcMesh);
+        // LED 狀態燈
+        const led = new THREE.Mesh(
+          new THREE.SphereGeometry(0.09, 12, 12),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        led.position.set(0, 0.52, -0.22);
+        modelGroup.add(led);
+      }
+
+      // 3. 電池 (安裝於機身下方)
+      if (droneData.battery) {
+        const bat = PARTS_DB[droneData.battery];
+        const batMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(1.15, 0.46, 1.55),
+          new THREE.MeshStandardMaterial({ color: bat.color, roughness: 0.4 })
+        );
+        batMesh.position.set(0, -0.44, 0);
+        batMesh.castShadow = true;
+        batMesh.userData = { partType: 'battery' };
+        modelGroup.add(batMesh);
+      }
+
+      // 4. 機臂、馬達、螺旋槳
+      const angles = getArmAngles(droneData.frame);
+      angles.forEach((angle, idx) => {
+        const armSlot = droneData.arms[idx];
+        const baseX = Math.cos(angle) * 0.82;
+        const baseZ = Math.sin(angle) * 0.82;
+
+        if (armSlot && armSlot.armId) {
+          const armPart = PARTS_DB[armSlot.armId];
+          const len = armPart.length;
+          const armGroup = new THREE.Group();
+          armGroup.rotation.y = -angle;
+
+          const armMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(len, 0.22, 0.34),
+            new THREE.MeshStandardMaterial({ color: armPart.color, roughness: 0.45, metalness: 0.2 })
+          );
+          armMesh.position.set(len / 2 + 0.55, 0, 0);
+          armMesh.castShadow = true;
+          armMesh.userData = { partType: 'arm', slotIndex: idx };
+          armGroup.add(armMesh);
+
+          // 機臂上的 LEGO 凸點
+          addStuds(armGroup, [[1.2, 0], [len * 0.65, 0]], 0.16, armPart.color);
+
+          // 末端位置
+          const tipX = len + 0.42;
+
+          // 馬達
+          if (armSlot.motorId) {
+            const mp = PARTS_DB[armSlot.motorId];
+            const motorMesh = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.32, 0.35, 0.36, 20),
+              new THREE.MeshStandardMaterial({ color: mp.color, roughness: 0.3, metalness: 0.65 })
+            );
+            motorMesh.position.set(tipX, 0.28, 0);
+            motorMesh.castShadow = true;
+            motorMesh.userData = { partType: 'motor', slotIndex: idx };
+            armGroup.add(motorMesh);
+
+            // 螺旋槳
+            if (armSlot.propId) {
+              const pp = PARTS_DB[armSlot.propId];
+              const propPivot = new THREE.Group();
+              propPivot.position.set(tipX, 0.52, 0);
+              propPivot.userData = {
+                dir: armSlot.propDir === 'CCW' ? -1 : 1,
+                partType: 'prop', slotIndex: idx
+              };
+
+              const hub = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.14, 0.14, 0.12, 16),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 })
+              );
+              propPivot.add(hub);
+
+              const bladeMat = new THREE.MeshStandardMaterial({
+                color: pp.color, roughness: 0.35, transparent: true, opacity: 0.92
+              });
+              for (let b = 0; b < pp.blades; b++) {
+                const ba = (b / pp.blades) * Math.PI * 2;
+                const blade = new THREE.Mesh(new THREE.BoxGeometry(pp.radius, 0.035, 0.16), bladeMat);
+                blade.position.set(Math.cos(ba) * pp.radius * 0.5, 0, Math.sin(ba) * pp.radius * 0.5);
+                blade.rotation.y = -ba;
+                blade.rotation.x = 0.12;
+                blade.userData = { partType: 'prop', slotIndex: idx };
+                propPivot.add(blade);
+              }
+
+              armGroup.add(propPivot);
+              propMeshes.push(propPivot);
+            }
+          }
+          modelGroup.add(armGroup);
+        }
+
+        // 在組裝模式下建立吸附點 (Snap Points)
+        if (mode === 'build' && droneData.frame) {
+          if (currentCategory === 'arm' && currentTool === 'add') {
+            createSnapMarker(new THREE.Vector3(baseX * 1.45, 0, baseZ * 1.45), 'arm', idx);
+          }
+          if (currentCategory === 'motor' && currentTool === 'add' && armSlot && armSlot.armId) {
+            const len = PARTS_DB[armSlot.armId].length;
+            const tx = Math.cos(angle) * (len + 0.42);
+            const tz = Math.sin(angle) * (len + 0.42);
+            createSnapMarker(new THREE.Vector3(tx, 0.32, tz), 'motor', idx);
+          }
+          if (currentCategory === 'prop' && currentTool === 'add' && armSlot && armSlot.motorId) {
+            const len = PARTS_DB[armSlot.armId].length;
+            const tx = Math.cos(angle) * (len + 0.42);
+            const tz = Math.sin(angle) * (len + 0.42);
+            createSnapMarker(new THREE.Vector3(tx, 0.62, tz), 'prop', idx);
+          }
+        }
+      });
+
+      // 中央機身 / 飛控 / 電池吸附點
+      if (mode === 'build' && currentTool === 'add') {
+        if (currentCategory === 'frame' && !droneData.frame) {
+          createSnapMarker(new THREE.Vector3(0, 0, 0), 'frame', 0);
+        } else if (currentCategory === 'fc' && droneData.frame) {
+          createSnapMarker(new THREE.Vector3(0, 0.48, 0), 'fc', 0);
+        } else if (currentCategory === 'battery' && droneData.frame) {
+          createSnapMarker(new THREE.Vector3(0, -0.46, 0), 'battery', 0);
+        }
+      }
+
+      if (animatePop) {
+        modelGroup.scale.set(0.92, 0.92, 0.92);
+        animScales.push(modelGroup);
+      }
+      calculateStats();
+    }
+
+    function createSnapMarker(pos, type, slotIndex) {
+      const geo = new THREE.SphereGeometry(0.24, 18, 18);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x2563eb, transparent: true, opacity: 0.72
+      });
+      const marker = new THREE.Mesh(geo, mat);
+      marker.position.copy(pos);
+      marker.userData = { snapType: type, slotIndex };
+
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.28, 0.36, 24),
+        new THREE.MeshBasicMaterial({ color: 0x60a5fa, side: THREE.DoubleSide, transparent: true, opacity: 0.6 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      marker.add(ring);
+
+      snapPointsGroup.add(marker);
+      snapMarkers.push(marker);
+    }
+
+    // =========================================================================
+    // 6. 結構分析與驗證
+    // =========================================================================
+    function calculateStats() {
+      let weight = 0, thrust = 0, drain = 0, batCap = 0;
+      let cx = 0, cz = 0;
+      let cnt = { frame: 0, arm: 0, motor: 0, prop: 0, battery: 0, fc: 0 };
+
+      if (droneData.frame) { weight += PARTS_DB[droneData.frame].weight; cnt.frame = 1; }
+      if (droneData.fc) {
+        const fc = PARTS_DB[droneData.fc];
+        weight += fc.weight; drain += fc.drain; cnt.fc = 1;
+        droneStats.agility = fc.agility;
+        droneStats.damping = fc.damping;
+        droneStats.tiltMax = fc.tiltMax;
+      }
+      if (droneData.battery) {
+        const b = PARTS_DB[droneData.battery];
+        weight += b.weight; batCap = b.capacity; cnt.battery = 1;
+      }
+
+      const angles = getArmAngles(droneData.frame);
+      Object.keys(droneData.arms).forEach(k => {
+        const idx = parseInt(k);
+        const s = droneData.arms[idx];
+        const a = angles[idx] || 0;
+        let armW = 0, dist = 1.6;
+        if (s.armId) {
+          const ap = PARTS_DB[s.armId];
+          armW += ap.weight; dist = ap.length + 0.4; cnt.arm++;
+        }
+        if (s.motorId) {
+          const mp = PARTS_DB[s.motorId];
+          armW += mp.weight; drain += mp.drain; cnt.motor++;
+          if (s.propId) {
+            const pp = PARTS_DB[s.propId];
+            armW += pp.weight; drain += pp.drain; cnt.prop++;
+            thrust += pp.thrust * mp.thrustMult;
+          }
+        }
+        weight += armW;
+        cx += Math.cos(a) * dist * armW;
+        cz += Math.sin(a) * dist * armW;
+      });
+
+      const cogX = weight > 0 ? cx / weight : 0;
+      const cogZ = weight > 0 ? cz / weight : 0;
+      const twr = weight > 0 ? thrust / weight : 0;
+      const flightTime = drain > 0 && batCap > 0 ? (batCap / 1000) / (drain * 0.42) * 60 : 0;
+
+      // 驗證條件
+      const issues = [];
+      if (!droneData.frame) issues.push('缺少機身 (Frame)');
+      if (!droneData.fc) issues.push('缺少飛控 (Flight Controller)');
+      if (!droneData.battery) issues.push('缺少電池 (Battery)');
+      if (cnt.motor < 3 || cnt.prop < 3) issues.push('至少需要 3 組馬達與螺旋槳');
+      if (twr < 1.0 && cnt.prop >= 3) issues.push(`推重比過低 (${twr.toFixed(2)})，無法順利起飛`);
+
+      droneStats = {
+        ...droneStats, weight, thrust: Math.round(thrust), twr, flightTime,
+        cogX, cogZ, canFly: issues.length === 0, issues,
+        batteryCap: batCap, drainRate: Math.max(1, drain)
+      };
+
+      // 更新 UI
+      document.getElementById('stat-weight').textContent = weight;
+      document.getElementById('stat-thrust').textContent = Math.round(thrust);
+      document.getElementById('stat-twr').textContent = twr.toFixed(2);
+      document.getElementById('stat-time').textContent = flightTime.toFixed(1);
+      ['frame','arm','motor','prop','battery','fc'].forEach(t => {
+        document.getElementById('cnt-' + t).textContent = cnt[t];
+      });
+
+      // CoG 點位
+      const cogDist = Math.hypot(cogX, cogZ);
+      const dot = document.getElementById('cog-dot');
+      const offsetX = Math.max(-42, Math.min(42, cogX * 45));
+      const offsetY = Math.max(-24, Math.min(24, cogZ * 45));
+      dot.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+      const cogText = document.getElementById('stat-cog-text');
+      if (cogDist < 0.15) {
+        dot.className = 'absolute w-3 h-3 rounded-full bg-emerald-500 shadow ring-2 ring-white transition-all';
+        cogText.textContent = '極佳平衡'; cogText.className = 'text-[10px] font-bold text-emerald-600';
+      } else if (cogDist < 0.4) {
+        dot.className = 'absolute w-3 h-3 rounded-full bg-amber-500 shadow ring-2 ring-white transition-all';
+        cogText.textContent = '輕微偏移'; cogText.className = 'text-[10px] font-bold text-amber-600';
+      } else {
+        dot.className = 'absolute w-3 h-3 rounded-full bg-rose-500 shadow ring-2 ring-white transition-all';
+        cogText.textContent = '嚴重偏移'; cogText.className = 'text-[10px] font-bold text-rose-600';
+      }
+
+      // 驗證提示
+      const box = document.getElementById('validation-box');
+      const badge = document.getElementById('flight-ready-badge');
+      if (issues.length === 0) {
+        box.className = 'rounded-2xl p-2.5 text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80 leading-relaxed';
+        box.innerHTML = '✅ 結構完整且推力充足，可隨時開始飛行！';
+        badge.textContent = '可起飛';
+        badge.className = 'px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-700';
+      } else {
+        box.className = 'rounded-2xl p-2.5 text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80 leading-relaxed';
+        box.innerHTML = '⚠️ ' + issues.join('<br>⚠️ ');
+        badge.textContent = '待完善';
+        badge.className = 'px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-700';
+      }
+    }
+
+    // =========================================================================
+    // 7. UI 互動與組裝邏輯
+    // =========================================================================
+    function selectCategory(cat) {
+      currentCategory = cat;
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.cat === cat);
+      });
+      document.getElementById('prop-dir-bar').classList.toggle('hidden', cat !== 'prop');
+      document.getElementById('prop-dir-bar').classList.toggle('flex', cat === 'prop');
+
+      const list = document.getElementById('parts-list');
+      list.innerHTML = '';
+      const parts = Object.values(PARTS_DB).filter(p => p.cat === cat);
+      if (!parts.find(p => p.id === selectedPartId)) {
+        selectedPartId = parts[0].id;
+      }
+
+      parts.forEach(p => {
+        const card = document.createElement('div');
+        card.className = `part-card cursor-pointer rounded-2xl p-3 bg-white border border-slate-200 ${p.id === selectedPartId ? 'active' : ''}`;
+        const hex = '#' + p.color.toString(16).padStart(6, '0');
+        let statBadges = `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${p.weight}g</span>`;
+        if (p.thrust) statBadges += `<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-600">推力 ${p.thrust}gf</span>`;
+        if (p.capacity) statBadges += `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600">${p.capacity}mAh</span>`;
+        if (p.drain) statBadges += `<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-600">耗電 ${p.drain}A</span>`;
+        if (p.thrustMult) statBadges += `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600">推力 ×${p.thrustMult}</span>`;
+
+        card.innerHTML = `
+          <div class="flex items-start gap-2.5">
+            <div class="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center shadow-inner" style="background:${hex}22; border:1.5px solid ${hex}">
+              <div class="w-3.5 h-3.5 rounded-full" style="background:${hex}"></div>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="text-xs font-extrabold text-slate-800 truncate">${p.name}</div>
+              <div class="text-[10px] text-slate-500 mt-0.5 leading-snug">${p.desc}</div>
+              <div class="flex flex-wrap gap-1 mt-1.5 text-[10px] font-bold">${statBadges}</div>
+            </div>
+          </div>
+        `;
+        card.onclick = () => {
+          selectedPartId = p.id;
+          setTool('add');
+          selectCategory(cat);
+        };
+        list.appendChild(card);
+      });
+
+      if (mode === 'build') rebuildDroneMesh(false);
+    }
+
+    function setTool(tool) {
+      currentTool = tool;
+      const addBtn = document.getElementById('tool-add');
+      const remBtn = document.getElementById('tool-remove');
+      if (tool === 'add') {
+        addBtn.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-blue-600 shadow-sm transition';
+        remBtn.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-500 hover:text-rose-600 transition';
+        document.getElementById('hint-text').textContent = '點擊 3D 場景中的藍色圓點（Snap Point）即可吸附拼裝零件 · 右鍵或拖曳旋轉視角';
+      } else {
+        remBtn.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-sm transition';
+        addBtn.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-500 hover:text-blue-600 transition';
+        document.getElementById('hint-text').textContent = '拆卸模式：直接點擊無人機上的零件即可移除';
+      }
+      if (mode === 'build') rebuildDroneMesh(false);
+    }
+
+    function setPropDir(dir) {
+      propDirMode = dir;
+      ['auto','CW','CCW'].forEach(d => {
+        const el = document.getElementById('pdir-' + d);
+        el.className = d === dir
+          ? 'px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-600 text-white'
+          : 'px-2 py-0.5 rounded-lg text-[10px] font-bold text-blue-700 hover:bg-blue-100';
+      });
+    }
+
+    function saveHistory() {
+      historyStack.push(JSON.stringify(droneData));
+      if (historyStack.length > 25) historyStack.shift();
+    }
+
+    function undoLastAction() {
+      if (historyStack.length === 0) return showToast('沒有可撤銷的步驟');
+      droneData = JSON.parse(historyStack.pop());
+      playSnapSound(true);
+      rebuildDroneMesh(true);
+      showToast('已撤銷上一步');
+    }
+
+    function clearAllParts() {
+      saveHistory();
+      droneData = { frame: null, fc: null, battery: null, arms: {} };
+      playSnapSound(true);
+      rebuildDroneMesh(false);
+      showToast('已清除所有零件');
+    }
+
+    function loadPreset(preset, silent = false) {
+      if (!silent) saveHistory();
+      if (preset === 'quad') {
+        droneData = {
+          frame: 'frame_quad', fc: 'fc_basic', battery: 'bat_4s',
+          arms: {
+            0: { armId: 'arm_std', motorId: 'motor_bal', propId: 'prop_3', propDir: 'CW' },
+            1: { armId: 'arm_std', motorId: 'motor_bal', propId: 'prop_3', propDir: 'CCW' },
+            2: { armId: 'arm_std', motorId: 'motor_bal', propId: 'prop_3', propDir: 'CW' },
+            3: { armId: 'arm_std', motorId: 'motor_bal', propId: 'prop_3', propDir: 'CCW' }
+          }
+        };
+      } else if (preset === 'hex') {
+        droneData = {
+          frame: 'frame_hex', fc: 'fc_cine', battery: 'bat_6s',
+          arms: {
+            0: { armId: 'arm_long', motorId: 'motor_heavy', propId: 'prop_4', propDir: 'CW' },
+            1: { armId: 'arm_long', motorId: 'motor_heavy', propId: 'prop_4', propDir: 'CCW' },
+            2: { armId: 'arm_long', motorId: 'motor_heavy', propId: 'prop_4', propDir: 'CW' },
+            3: { armId: 'arm_long', motorId: 'motor_heavy', propId: 'prop_4', propDir: 'CCW' },
+            4: { armId: 'arm_long', motorId: 'motor_heavy', propId: 'prop_4', propDir: 'CW' },
+            5: { armId: 'arm_long', motorId: 'motor_heavy', propId: 'prop_4', propDir: 'CCW' }
+          }
+        };
+      } else if (preset === 'mini') {
+        droneData = {
+          frame: 'frame_x', fc: 'fc_race', battery: 'bat_3s',
+          arms: {
+            0: { armId: 'arm_short', motorId: 'motor_fast', propId: 'prop_2', propDir: 'CW' },
+            1: { armId: 'arm_short', motorId: 'motor_fast', propId: 'prop_2', propDir: 'CCW' },
+            2: { armId: 'arm_short', motorId: 'motor_fast', propId: 'prop_2', propDir: 'CW' },
+            3: { armId: 'arm_short', motorId: 'motor_fast', propId: 'prop_2', propDir: 'CCW' }
+          }
+        };
+      }
+      if (!silent) { playSnapSound(false); showToast('已載入預設構型'); }
+      rebuildDroneMesh(true);
+    }
+
+    // 滑鼠點擊吸附拼裝 / 拆卸
+    function onPointerDown(e) {
+      if (mode !== 'build' || e.button !== 0) return;
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      if (currentTool === 'add') {
+        const hits = raycaster.intersectObjects(snapMarkers, true);
+        if (hits.length > 0) {
+          let obj = hits[0].object;
+          while (obj && !obj.userData.snapType) obj = obj.parent;
+          if (!obj) return;
+          applyPartToSnap(obj.userData.snapType, obj.userData.slotIndex);
+        }
+      } else {
+        const hits = raycaster.intersectObjects(droneRoot.children, true);
+        for (const h of hits) {
+          const ud = h.object.userData;
+          if (ud && ud.partType) {
+            saveHistory();
+            if (ud.partType === 'prop') delete droneData.arms[ud.slotIndex].propId;
+            else if (ud.partType === 'motor') {
+              delete droneData.arms[ud.slotIndex].motorId;
+              delete droneData.arms[ud.slotIndex].propId;
+            } else if (ud.partType === 'arm') delete droneData.arms[ud.slotIndex];
+            else if (ud.partType === 'fc') droneData.fc = null;
+            else if (ud.partType === 'battery') droneData.battery = null;
+            else if (ud.partType === 'frame') droneData = { frame: null, fc: null, battery: null, arms: {} };
+            playSnapSound(true);
+            rebuildDroneMesh(false);
+            break;
+          }
+        }
+      }
+    }
+
+    function onPointerMove(e) {
+      if (mode !== 'build') return;
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(snapMarkers, true);
+      renderer.domElement.style.cursor = (currentTool === 'add' && hits.length > 0) ? 'pointer' : 'grab';
+    }
+
+    function applyPartToSnap(type, slotIndex) {
+      saveHistory();
+      if (type === 'frame') droneData.frame = selectedPartId;
+      else if (type === 'fc') droneData.fc = selectedPartId;
+      else if (type === 'battery') droneData.battery = selectedPartId;
+      else if (type === 'arm') {
+        droneData.arms[slotIndex] = { ...(droneData.arms[slotIndex] || {}), armId: selectedPartId };
+      } else if (type === 'motor') {
+        droneData.arms[slotIndex].motorId = selectedPartId;
+      } else if (type === 'prop') {
+        droneData.arms[slotIndex].propId = selectedPartId;
+        droneData.arms[slotIndex].propDir = propDirMode === 'auto'
+          ? (slotIndex % 2 === 0 ? 'CW' : 'CCW')
+          : propDirMode;
+      }
+      playSnapSound(false);
+      rebuildDroneMesh(true);
+    }
+
+    // =========================================================================
+    // 8. 飛行模式與基本物理引擎
+    // =========================================================================
+    function enterFlightMode() {
+      if (!droneStats.canFly) {
+        showToast('請先補齊必要元件或提升推重比再飛行');
+        return;
+      }
+      mode = 'flight';
+      document.getElementById('mode-badge').textContent = '模擬飛行';
+      document.getElementById('mode-badge').className = 'px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-700';
+      document.getElementById('build-left-panel').classList.add('hidden');
+      document.getElementById('build-right-panel').classList.add('hidden');
+      document.getElementById('preset-bar').classList.add('hidden');
+      document.getElementById('build-hint').classList.add('hidden');
+      document.getElementById('build-actions').classList.add('hidden');
+      document.getElementById('flight-actions').classList.remove('hidden');
+      document.getElementById('flight-actions').classList.add('flex');
+      document.getElementById('flight-hud').classList.remove('hidden');
+
+      buildEnvGroup.visible = false;
+      flightEnvGroup.visible = true;
+      snapPointsGroup.visible = false;
+      controls.enabled = false;
+
+      resetFlight();
+      startMotorAudio();
+      showToast('已進入試飛場！按 W 提升油門起飛');
+    }
+
+    function exitFlightMode() {
+      mode = 'build';
+      stopMotorAudio();
+      document.getElementById('mode-badge').textContent = '組裝模式';
+      document.getElementById('mode-badge').className = 'px-2 py-0.5 text-[11px] font-bold rounded-full bg-blue-100 text-blue-700';
+      document.getElementById('build-left-panel').classList.remove('hidden');
+      document.getElementById('build-right-panel').classList.remove('hidden');
+      document.getElementById('preset-bar').classList.remove('hidden');
+      document.getElementById('build-hint').classList.remove('hidden');
+      document.getElementById('build-actions').classList.remove('hidden');
+      document.getElementById('flight-actions').classList.add('hidden');
+      document.getElementById('flight-actions').classList.remove('flex');
+      document.getElementById('flight-hud').classList.add('hidden');
+
+      buildEnvGroup.visible = true;
+      flightEnvGroup.visible = false;
+      snapPointsGroup.visible = true;
+      controls.enabled = true;
+
+      droneRoot.position.set(0, 1.2, 0);
+      droneRoot.rotation.set(0, 0, 0);
+      camera.position.set(7.5, 5.8, 8.2);
+      controls.target.set(0, 1.0, 0);
+      rebuildDroneMesh(false);
+    }
+
+    function resetFlight() {
+      flightState.pos.set(0, 0.72, 0);
+      flightState.vel.set(0, 0, 0);
+      flightState.yaw = 0;
+      flightState.pitch = 0;
+      flightState.roll = 0;
+      flightState.throttle = 0;
+      flightState.batteryPct = 100;
+      flightState.autoHover = false;
+      updateHoverUI();
+    }
+
+    function toggleAutoHover() {
+      flightState.autoHover = !flightState.autoHover;
+      updateHoverUI();
+    }
+    function updateHoverUI() {
+      const dot = document.getElementById('hover-dot');
+      const tag = document.getElementById('hud-mode-tag');
+      if (flightState.autoHover) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+        tag.textContent = '懸停';
+        tag.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-300';
+        tag.textContent = '手動';
+        tag.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700';
+      }
+    }
+
+    function levelDrone() {
+      flightState.pitch = 0;
+      flightState.roll = 0;
+      flightState.vel.x *= 0.2;
+      flightState.vel.z *= 0.2;
+      showToast('已自動平衡姿態');
+    }
+
+    function cycleCamera() {
+      flightState.cameraMode = (flightState.cameraMode + 1) % 3;
+      const labels = ['跟隨', 'FPV', '自由'];
+      document.getElementById('camera-label').textContent = labels[flightState.cameraMode];
+      controls.enabled = flightState.cameraMode === 2;
+    }
+
+    function updateFlightPhysics(dt) {
+      // 讀取鍵盤與搖桿輸入
+      let thrInput = joyLeft.y;
+      if (keys['KeyW']) thrInput += 1;
+      if (keys['KeyS']) thrInput -= 1;
+
+      let yawInput = -joyLeft.x;
+      if (keys['KeyA']) yawInput += 1;
+      if (keys['KeyD']) yawInput -= 1;
+
+      let pitchInput = joyRight.y;
+      if (keys['ArrowUp']) pitchInput += 1;
+      if (keys['ArrowDown']) pitchInput -= 1;
+
+      let rollInput = -joyRight.x;
+      if (keys['ArrowLeft']) rollInput += 1;
+      if (keys['ArrowRight']) rollInput -= 1;
+
+      // 電量耗盡限制
+      const powerFactor = flightState.batteryPct > 0 ? 1 : 0.15;
+
+      // 油門更新
+      const hoverThrottle = Math.min(0.85, Math.max(0.2, 1 / Math.max(1.01, droneStats.twr)));
+      if (flightState.autoHover && Math.abs(thrInput) < 0.08) {
+        flightState.throttle += (hoverThrottle - flightState.throttle) * dt * 4;
+      } else {
+        flightState.throttle = Math.max(0, Math.min(1, flightState.throttle + thrInput * dt * 0.72));
+      }
+
+      // 偏航 Yaw
+      flightState.yaw += yawInput * dt * 1.9 * droneStats.agility;
+
+      // 目標俯仰/橫滾 (加上微弱的重心偏移影響)
+      const targetPitch = -pitchInput * droneStats.tiltMax + droneStats.cogZ * 0.08;
+      const targetRoll = rollInput * droneStats.tiltMax - droneStats.cogX * 0.08;
+      flightState.pitch += (targetPitch - flightState.pitch) * Math.min(1, dt * 7 * droneStats.agility);
+      flightState.roll += (targetRoll - flightState.roll) * Math.min(1, dt * 7 * droneStats.agility);
+
+      // 物理升力與重力
+      const g = 9.81;
+      const thrustAcc = flightState.throttle * droneStats.twr * g * powerFactor;
+      const upDir = new THREE.Vector3(0, 1, 0);
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(flightState.pitch, flightState.yaw, flightState.roll, 'YXZ'));
+      upDir.applyQuaternion(q);
+
+      const accel = upDir.multiplyScalar(thrustAcc);
+      accel.y -= g;
+
+      // 空氣阻力
+      accel.x -= flightState.vel.x * 1.15;
+      accel.y -= flightState.vel.y * 0.9;
+      accel.z -= flightState.vel.z * 1.15;
+
+      flightState.vel.addScaledVector(accel, dt);
+      flightState.pos.addScaledVector(flightState.vel, dt);
+
+      // 地面碰撞
+      if (flightState.pos.y < 0.72) {
+        flightState.pos.y = 0.72;
+        if (flightState.vel.y < 0) flightState.vel.y = 0;
+        flightState.vel.x *= 0.85;
+        flightState.vel.z *= 0.85;
+      }
+
+      // 更新 3D 模型姿態
+      droneRoot.position.copy(flightState.pos);
+      droneRoot.quaternion.copy(q);
+
+      // 螺旋槳旋轉
+      const propSpeed = 4 + flightState.throttle * 42;
+      propMeshes.forEach(p => {
+        p.rotation.y += propSpeed * dt * p.userData.dir;
+      });
+
+      // 電量消耗
+      const consume = (droneStats.drainRate * (0.25 + flightState.throttle * 0.95)) / Math.max(800, droneStats.batteryCap) * dt * 16;
+      flightState.batteryPct = Math.max(0, flightState.batteryPct - consume);
+
+      // 更新音效
+      updateMotorAudio(flightState.throttle);
+
+      // 相機視角
+      if (flightState.cameraMode === 0) {
+        const backOffset = new THREE.Vector3(0, 3.2, 8.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), flightState.yaw);
+        camera.position.lerp(flightState.pos.clone().add(backOffset), Math.min(1, dt * 6));
+        camera.lookAt(flightState.pos.x, flightState.pos.y + 0.5, flightState.pos.z);
+      } else if (flightState.cameraMode === 1) {
+        const fpvPos = new THREE.Vector3(0, 0.45, -1.0).applyQuaternion(q).add(flightState.pos);
+        const lookAtPos = new THREE.Vector3(0, 0.25, -10).applyQuaternion(q).add(flightState.pos);
+        camera.position.copy(fpvPos);
+        camera.lookAt(lookAtPos);
+      } else {
+        controls.target.lerp(flightState.pos, 0.1);
+        controls.update();
+      }
+
+      // 更新 HUD
+      document.getElementById('hud-alt').textContent = Math.max(0, flightState.pos.y - 0.72).toFixed(1);
+      document.getElementById('hud-spd').textContent = flightState.vel.length().toFixed(1);
+      const thrPct = Math.round(flightState.throttle * 100);
+      document.getElementById('hud-thr').textContent = thrPct;
+      document.getElementById('hud-thr-bar').style.width = thrPct + '%';
+
+      const bPct = Math.round(flightState.batteryPct);
+      document.getElementById('hud-bat-text').textContent = bPct + '%';
+      const batBar = document.getElementById('hud-bat-bar');
+      batBar.style.width = bPct + '%';
+      batBar.className = bPct > 30 ? 'h-full bg-emerald-500 rounded-full transition-all' : 'h-full bg-rose-500 rounded-full transition-all';
+
+      document.getElementById('hud-pitch').textContent = Math.round(flightState.pitch * 57.3) + '°';
+      document.getElementById('hud-roll').textContent = Math.round(flightState.roll * 57.3) + '°';
+      document.getElementById('hud-yaw').textContent = Math.round(((flightState.yaw * 57.3) % 360 + 360) % 360) + '°';
+      document.getElementById('hud-twr').textContent = droneStats.twr.toFixed(2);
+    }
+
+    // =========================================================================
+    // 9. 虛擬搖桿與鍵盤
+    // =========================================================================
+    function setupJoysticks() {
+      function bind(id, target) {
+        const pad = document.getElementById(id);
+        const knob = pad.querySelector('.joystick-knob');
+        let active = false;
+        const maxR = 38;
+
+        const update = (clientX, clientY) => {
+          const rect = pad.getBoundingClientRect();
+          const dx = clientX - (rect.left + rect.width / 2);
+          const dy = clientY - (rect.top + rect.height / 2);
+          const dist = Math.min(maxR, Math.hypot(dx, dy));
+          const ang = Math.atan2(dy, dx);
+          const x = Math.cos(ang) * dist;
+          const y = Math.sin(ang) * dist;
+          knob.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+          target.x = x / maxR;
+          target.y = -y / maxR;
+        };
+
+        pad.addEventListener('pointerdown', e => { active = true; pad.setPointerCapture(e.pointerId); update(e.clientX, e.clientY); });
+        pad.addEventListener('pointermove', e => { if (active) update(e.clientX, e.clientY); });
+        const end = () => { active = false; target.x = 0; target.y = 0; knob.style.transform = 'translate(-50%, -50%)'; };
+        pad.addEventListener('pointerup', end);
+        pad.addEventListener('pointercancel', end);
+      }
+      bind('joy-left', joyLeft);
+      bind('joy-right', joyRight);
+    }
+
+    function onKeyDown(e) {
+      keys[e.code] = true;
+      if (mode === 'flight' && e.code === 'Space') {
+        e.preventDefault();
+        toggleAutoHover();
+      }
+    }
+    function onKeyUp(e) { keys[e.code] = false; }
+
+    function onResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = msg;
+      el.classList.remove('opacity-0', '-translate-y-2');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0', '-translate-y-2');
+        el.classList.remove('opacity-100', 'translate-y-0');
+      }, 2200);
+    }
+
+    // =========================================================================
+    // 10. 主渲染迴圈
+    // =========================================================================
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta());
+
+      if (mode === 'build') {
+        controls.update();
+        // 吸附點呼吸動畫
+        const t = performance.now() * 0.004;
+        snapMarkers.forEach((m, i) => {
+          const s = 1 + Math.sin(t + i) * 0.14;
+          m.scale.set(s, s, s);
+        });
+        // 組裝彈跳動畫
+        for (let i = animScales.length - 1; i >= 0; i--) {
+          const g = animScales[i];
+          g.scale.lerp(new THREE.Vector3(1, 1, 1), 0.25);
+          if (Math.abs(g.scale.x - 1) < 0.005) {
+            g.scale.set(1, 1, 1);
+            animScales.splice(i, 1);
+          }
+        }
+      } else {
+        updateFlightPhysics(dt);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = initScene;
+  </script>
+</body>
+</html>
