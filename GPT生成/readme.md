@@ -8,6 +8,7 @@
 參考深圳地鐵 設計香港版的地鐵 顯示車廂+電梯可視化 乘客
 車站位置 地鐵
 參考生成對應工具html
+虛擬速成kb,canva Museas  3d博物館 Widgetsmith,謎底時鐘,翻頁時鐘與時間小組件,3d 天氣香港沉浸式城市
 
 
 https://share.gemini.google/OFmLjwlJhskv
