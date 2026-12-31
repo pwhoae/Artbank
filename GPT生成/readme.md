@@ -7,6 +7,7 @@
 本地化》攻略
 參考深圳地鐵 設計香港版的地鐵 顯示車廂+電梯可視化 乘客
 車站位置 地鐵
+參考生成對應工具html
 
 
 https://share.gemini.google/OFmLjwlJhskv
