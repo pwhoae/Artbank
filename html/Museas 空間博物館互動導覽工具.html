@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Museas - 空間運算藝術史與虛擬博物館</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Three.js 用於 3D 互動文物與展廳背景 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- 載入 Lucide 圖示庫 -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                    },
+                    colors: {
+                        glass: 'rgba(255, 255, 255, 0.08)',
+                        glassBorder: 'rgba(255, 255, 255, 0.16)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #09090b;
+            color: #f4f4f5;
+            overflow-x: hidden;
+        }
+        /* visionOS 風格玻璃擬態 */
+        .vision-glass {
+            background: rgba(24, 24, 27, 0.55);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6), inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+        }
+        .vision-btn {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .vision-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-1px);
+        }
+        .vision-btn.active {
+            background: rgba(255, 255, 255, 0.92);
+            color: #09090b;
+            border-color: rgba(255, 255, 255, 1);
+        }
+        /* 3D 畫布容器 */
+        #canvas-container {
+            position: relative;
+            width: 100%;
+            height: 420px;
+            border-radius: 1.5rem;
+            overflow: hidden;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        @media (min-width: 768px) {
+            #canvas-container {
+                height: 500px;
+            }
+        }
+        /* 動態環境光暈 */
+        .ambient-glow {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: -1;
+            transition: background 1.2s ease;
+        }
+        /* 自訂捲軸 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 999px; }
+    </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-amber-400/30 selection:text-amber-200">
+
+    <!-- 動態環境光背景層 -->
+    <div id="ambient-bg" class="ambient-glow" style="background: radial-gradient(circle at 20% 20%, rgba(217, 119, 6, 0.18), transparent 50%), radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.12), transparent 50%);"></div>
+
+    <!-- 主容器 -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+
+        <!-- 頂部導覽列 -->
+        <header class="vision-glass rounded-full px-5 py-3 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-gradient-to-br from-amber-300 via-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
+                    <i data-lucide="sparkles" class="w-5 h-5 text-zinc-950"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg font-bold tracking-tight text-white">Museas</h1>
+                        <span class="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30">
+                            <i data-lucide="award" class="w-3 h-3"></i> 2026 年度 Apple Vision Pro App
+                        </span>
+                    </div>
+                    <p class="text-xs text-zinc-400">Augmenos · Miguel Garcia Gonzalez</p>
+                </div>
+            </div>
+
+            <!-- 語言切換工具 -->
+            <div class="flex items-center gap-2">
+                <i data-lucide="globe" class="w-4 h-4 text-zinc-400 hidden sm:block"></i>
+                <select id="lang-select" aria-label="選擇導覽語言" class="bg-white/10 text-white text-xs sm:text-sm rounded-full px-3 py-1.5 border border-white/15 focus:outline-none focus:ring-2 focus:ring-amber-400/50 cursor-pointer">
+                    <option value="zh" class="bg-zinc-900">繁體中文 (ZH)</option>
+                    <option value="en" class="bg-zinc-900">English (EN)</option>
+                    <option value="ja" class="bg-zinc-900">日本語 (JA)</option>
+                    <option value="ko" class="bg-zinc-900">한국어 (KO)</option>
+                    <option value="fr" class="bg-zinc-900">Français (FR)</option>
+                    <option value="es" class="bg-zinc-900">Español (ES)</option>
+                    <option value="de" class="bg-zinc-900">Deutsch (DE)</option>
+                </select>
+            </div>
+        </header>
+
+        <!-- 核心空間賞析互動區 -->
+        <main class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- 左側 / 上方：3D 空間預覽與環境切換 -->
+            <section class="lg:col-span-8 vision-glass rounded-[2rem] p-4 sm:p-6 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 id="ui-hero-title" class="text-xl sm:text-2xl font-semibold text-white">沉浸式 3D 文物與展廳預覽</h2>
+                        <p id="ui-hero-sub" class="text-sm text-zinc-400 mt-0.5">拖曳旋轉檢視 3D 文物模型，點擊下方按鈕切換虛擬展覽環境</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="toggle-auto-rotate" class="vision-btn active rounded-full px-3.5 py-1.5 text-xs font-medium flex items-center gap-1.5">
+                            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                            <span id="ui-autorotate">自動旋轉</span>
+                        </button>
+                        <button id="shareplay-btn" class="vision-btn rounded-full px-3.5 py-1.5 text-xs font-medium flex items-center gap-1.5 text-sky-300 border-sky-400/30">
+                            <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                            SharePlay
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3D Three.js 畫布 -->
+                <div id="canvas-container" class="border border-white/10 bg-black/40 shadow-inner">
+                    <div id="three-mount" class="w-full h-full"></div>
+                    <!-- 浮動文物標籤 (模擬 visionOS 空間視窗) -->
+                    <div class="absolute bottom-4 left-4 right-4 sm:right-auto sm:max-w-sm vision-glass rounded-2xl p-3.5 pointer-events-none">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <span id="env-badge" class="text-[11px] uppercase tracking-wider font-semibold text-amber-300">博物館大廳</span>
+                            <span class="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-zinc-300">3D 掃描重建</span>
+                        </div>
+                        <h3 id="artifact-title" class="text-sm font-semibold text-white">古典大理石幾何雕塑</h3>
+                        <p id="artifact-desc" class="text-xs text-zinc-300 mt-1 leading-relaxed">官方收錄逾 200 件藝術品與數十件文物，支援放入實體空間近距離檢視。</p>
+                    </div>
+                    <!-- 操作提示 -->
+                    <div class="absolute top-3 right-3 bg-black/50 backdrop-blur-md text-[11px] text-zinc-300 px-3 py-1 rounded-full border border-white/10 pointer-events-none flex items-center gap-1.5">
+                        <i data-lucide="move-3d" class="w-3.5 h-3.5"></i> 拖曳旋轉 / 滾輪縮放
+                    </div>
+                </div>
+
+                <!-- 虛擬環境切換列 -->
+                <div>
+                    <p id="ui-env-label" class="text-xs font-medium text-zinc-400 uppercase tracking-wider mb-3">切換虛擬展覽環境</p>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <button data-env="hall" class="env-btn vision-btn active rounded-2xl p-3 text-left flex flex-col gap-1">
+                            <i data-lucide="landmark" class="w-4 h-4"></i>
+                            <span class="text-sm font-semibold env-name-hall">博物館大廳</span>
+                            <span class="text-[11px] opacity-75">Classical Hall</span>
+                        </button>
+                        <button data-env="cathedral" class="env-btn vision-btn rounded-2xl p-3 text-left flex flex-col gap-1">
+                            <i data-lucide="church" class="w-4 h-4"></i>
+                            <span class="text-sm font-semibold env-name-cathedral">哥德式大教堂</span>
+                            <span class="text-[11px] opacity-75">Gothic Cathedral</span>
+                        </button>
+                        <button data-env="shrine" class="env-btn vision-btn rounded-2xl p-3 text-left flex flex-col gap-1">
+                            <i data-lucide="flame" class="w-4 h-4"></i>
+                            <span class="text-sm font-semibold env-name-shrine">日式神社</span>
+                            <span class="text-[11px] opacity-75">Shinto Shrine</span>
+                        </button>
+                        <button data-env="dunes" class="env-btn vision-btn rounded-2xl p-3 text-left flex flex-col gap-1">
+                            <i data-lucide="sun" class="w-4 h-4"></i>
+                            <span class="text-sm font-semibold env-name-dunes">胡夫沙丘</span>
+                            <span class="text-[11px] opacity-75">Khufu Dunes</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 右側：核心特色、語音導覽模擬與平台資訊 -->
+            <aside class="lg:col-span-4 space-y-6">
+
+                <!-- 模擬語音導覽播放器 -->
+                <div class="vision-glass rounded-[2rem] p-5 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2 text-amber-300">
+                            <i data-lucide="headphones" class="w-4 h-4"></i>
+                            <span id="ui-audio-title" class="text-sm font-semibold">多語言語音導覽</span>
+                        </div>
+                        <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-zinc-300">7 國語言</span>
+                    </div>
+
+                    <p id="guide-quote" class="text-xs text-zinc-300 leading-relaxed bg-white/5 p-3 rounded-xl border border-white/10">
+                        「從古典時期到近現代，透過延伸畫布與藝術流派脈絡，身歷其境探索藝術家傳記與歷史故事。」
+                    </p>
+
+                    <div class="space-y-2">
+                        <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                            <div id="audio-progress" class="h-full bg-gradient-to-r from-amber-400 to-orange-500 w-1/3 rounded-full transition-all duration-300"></div>
+                        </div>
+                        <div class="flex items-center justify-between text-[11px] text-zinc-400">
+                            <span id="audio-time">01:12</span>
+                            <span>03:45</span>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-center gap-4">
+                        <button id="audio-play-btn" class="w-11 h-11 rounded-full bg-white text-zinc-950 flex items-center justify-center hover:scale-105 active:scale-95 transition shadow-lg">
+                            <i data-lucide="play" id="audio-play-icon" class="w-5 h-5 ml-0.5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 平台支援與收費卡片 -->
+                <div class="vision-glass rounded-[2rem] p-5 space-y-4">
+                    <h3 id="ui-platform-title" class="text-sm font-semibold text-white flex items-center gap-2">
+                        <i data-lucide="layers" class="w-4 h-4 text-sky-400"></i>
+                        支援平台與收費資訊
+                    </h3>
+
+                    <div class="space-y-2.5 text-xs">
+                        <div class="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-white/5 border border-white/5">
+                            <span class="text-zinc-400">主要平台</span>
+                            <span class="text-white font-medium text-right">Apple Vision Pro (visionOS)<br>Apple TV (tvOS)</span>
+                        </div>
+                        <div class="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-white/5 border border-white/5">
+                            <span class="text-zinc-400">拓展計畫</span>
+                            <span class="text-zinc-200 text-right">XREAL Aura 公測<br>PICO Space Pro 規劃</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/5 border border-white/5">
+                            <span class="text-zinc-400">收費模式</span>
+                            <span class="text-emerald-300 font-medium">免費下載 (內購 US$3.99–$8.99)</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/5 border border-white/5">
+                            <span class="text-zinc-400">年齡分級</span>
+                            <span class="text-white font-medium">16+</span>
+                        </div>
+                    </div>
+
+                    <div class="pt-1 flex flex-col gap-2">
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div class="bg-white/5 rounded-xl p-2 border border-white/5">
+                                <div class="text-base font-bold text-white">200+</div>
+                                <div class="text-[10px] text-zinc-400">精選藝術品</div>
+                            </div>
+                            <div class="bg-white/5 rounded-xl p-2 border border-white/5">
+                                <div class="text-base font-bold text-white">4+</div>
+                                <div class="text-[10px] text-zinc-400">虛擬空間</div>
+                            </div>
+                            <div class="bg-white/5 rounded-xl p-2 border border-white/5">
+                                <div class="text-base font-bold text-white">7</div>
+                                <div class="text-[10px] text-zinc-400">支援語言</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </aside>
+        </main>
+    </div>
+
+    <!-- 訊息提示框 (取代 alert) -->
+    <div id="toast-msg" class="fixed bottom-6 left-1/2 -translate-x-1/2 vision-glass px-5 py-3 rounded-full text-sm text-white flex items-center gap-2.5 opacity-0 pointer-events-none transition-all duration-300 translate-y-4 z-50">
+        <i data-lucide="info" class="w-4 h-4 text-sky-400"></i>
+        <span id="toast-text">提示訊息</span>
+    </div>
+
+    <script>
+        // 初始化 Lucide 圖示
+        lucide.createIcons();
+
+        // 語言翻譯字典 (支援 7 種語言展示核心介面)
+        const i18n = {
+            zh: {
+                heroTitle: "沉浸式 3D 文物與展廳預覽",
+                heroSub: "拖曳旋轉檢視 3D 文物模型，點擊下方按鈕切換虛擬展覽環境",
+                autorotate: "自動旋轉",
+                envLabel: "切換虛擬展覽環境",
+                audioTitle: "多語言語音導覽",
+                platformTitle: "支援平台與收費資訊",
+                quote: "「從古典時期到近現代，透過延伸畫布與藝術流派脈絡，身歷其境探索藝術家傳記與歷史故事。」",
+                envs: { hall: "博物館大廳", cathedral: "哥德式大教堂", shrine: "日式神社", dunes: "胡夫沙丘" }
+            },
+            en: {
+                heroTitle: "Immersive 3D Artifacts & Galleries",
+                heroSub: "Drag to rotate 3D artifacts. Switch virtual exhibition environments below.",
+                autorotate: "Auto Rotate",
+                envLabel: "Virtual Environments",
+                audioTitle: "Audio Guide",
+                platformTitle: "Platforms & Pricing",
+                quote: "\"From classical eras to modern art, explore artist biographies and artistic movements via extended canvases.\"",
+                envs: { hall: "Classical Hall", cathedral: "Gothic Cathedral", shrine: "Shinto Shrine", dunes: "Khufu Dunes" }
+            },
+            ja: {
+                heroTitle: "没入型 3D 工芸品・展示室プレビュー",
+                heroSub: "ドラッグして 3D モデルを回転。下のボタンで仮想環境を切り替えます。",
+                autorotate: "自動回転",
+                envLabel: "仮想展示環境",
+                audioTitle: "音声ガイド",
+                platformTitle: "対応プラットフォーム・料金",
+                quote: "「古典から近現代まで、拡張キャンバスと芸術の文脈を通じて、アーティストの生涯を体感できます。」",
+                envs: { hall: "博物館ホール", cathedral: "ゴシック大聖堂", shrine: "日本の神社", dunes: "クフの砂丘" }
+            },
+            ko: {
+                heroTitle: "몰입형 3D 유물 및 전시실 미리보기",
+                heroSub: "드래그하여 3D 유물을 회전하고 아래에서 가상 전시 환경을 전환하세요.",
+                autorotate: "자동 회전",
+                envLabel: "가상 전시 환경",
+                audioTitle: "오디오 가이드",
+                platformTitle: "지원 플랫폼 및 요금",
+                quote: "\"고전부터 근현대까지, 확장된 캔버스와 미술사적 맥락 속에서 예술가의 생애를 탐색해 보세요.\"",
+                envs: { hall: "박물관 홀", cathedral: "고딕 대성당", shrine: "일본 신사", dunes: "쿠푸 사구" }
+            },
+            fr: {
+                heroTitle: "Aperçu 3D immersif des galeries",
+                heroSub: "Faites glisser pour pivoter le modèle 3D et changez d'environnement virtuel.",
+                autorotate: "Rotation auto",
+                envLabel: "Environnements virtuels",
+                audioTitle: "Guide audio",
+                platformTitle: "Plateformes et tarifs",
+                quote: "« De l'Antiquité à l'art moderne, explorez les biographies d'artistes à travers des toiles étendues. »",
+                envs: { hall: "Hall classique", cathedral: "Cathédrale gothique", shrine: "Sanctuaire shinto", dunes: "Dunes de Khéops" }
+            },
+            es: {
+                heroTitle: "Vista previa 3D inmersiva",
+                heroSub: "Arrastra para rotar el modelo 3D y cambia el entorno virtual de la exposición.",
+                autorotate: "Autorrotación",
+                envLabel: "Entornos virtuales",
+                audioTitle: "Audioguía",
+                platformTitle: "Plataformas y precios",
+                quote: "«Desde la época clásica hasta el arte moderno, explora biografías de artistas en lienzos extendidos.»",
+                envs: { hall: "Sala clásica", cathedral: "Catedral gótica", shrine: "Santuario sintoísta", dunes: "Dunas de Keops" }
+            },
+            de: {
+                heroTitle: "Immersive 3D-Vorschau",
+                heroSub: "Ziehen, um das 3D-Modell zu drehen, und virtuelle Umgebung wechseln.",
+                autorotate: "Auto-Rotation",
+                envLabel: "Virtuelle Umgebungen",
+                audioTitle: "Audioguide",
+                platformTitle: "Plattformen & Preise",
+                quote: "„Von der Antike bis zur Moderne: Erleben Sie Künstlerbiografien auf erweiterten Leinwänden.“",
+                envs: { hall: "Museumshalle", cathedral: "Gotische Kathedrale", shrine: "Shinto-Schrein", dunes: "Cheops-Dünen" }
+            }
+        };
+
+        // 虛擬環境配置
+        const envConfigs = {
+            hall: {
+                bgGlow: "radial-gradient(circle at 20% 20%, rgba(217, 119, 6, 0.2), transparent 50%), radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.14), transparent 50%)",
+                lightColor: 0xffd27d,
+                fogColor: 0x0b0b0f,
+                shape: "torus",
+                materialColor: 0xe5e5e5,
+                title: "古典大理石幾何雕塑",
+                desc: "官方收錄逾 200 件藝術品與數十件文物，支援放入實體空間近距離檢視。"
+            },
+            cathedral: {
+                bgGlow: "radial-gradient(circle at 50% 0%, rgba(99, 102, 241, 0.28), transparent 55%), radial-gradient(circle at 80% 80%, rgba(236, 72, 153, 0.16), transparent 50%)",
+                lightColor: 0x818cf8,
+                fogColor: 0x090814,
+                shape: "octa",
+                materialColor: 0xc7d2fe,
+                title: "哥德式彩色玻璃光影聖物",
+                desc: "在宏偉的教堂穹頂與彩色玻璃透射光線中，沉浸式賞析宗教與中世紀藝術。"
+            },
+            shrine: {
+                bgGlow: "radial-gradient(circle at 30% 20%, rgba(239, 68, 68, 0.22), transparent 50%), radial-gradient(circle at 80% 70%, rgba(245, 158, 11, 0.16), transparent 50%)",
+                lightColor: 0xf87171,
+                fogColor: 0x120909,
+                shape: "icosa",
+                materialColor: 0xfecaca,
+                title: "朱紅鳥居與木造工藝重建",
+                desc: "靜謐的日式神社空間，細看傳統東方木構美學與器物掃描細節。"
+            },
+            dunes: {
+                bgGlow: "radial-gradient(circle at 70% 15%, rgba(245, 158, 11, 0.28), transparent 50%), radial-gradient(circle at 20% 80%, rgba(180, 83, 9, 0.22), transparent 50%)",
+                lightColor: 0xfbbf24,
+                fogColor: 0x140e07,
+                shape: "pyramid",
+                materialColor: 0xfde68a,
+                title: "胡夫金字塔群與古埃及文物",
+                desc: "置身陽光灑落的胡夫沙丘，重現數千年前的古埃及文明雕塑與遺跡。"
+            }
+        };
+
+        // 顯示 Toast 訊息
+        function showToast(msg) {
+            const toast = document.getElementById('toast-msg');
+            document.getElementById('toast-text').textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-4', 'pointer-events-none');
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-4', 'pointer-events-none');
+            }, 2800);
+        }
+
+        // 語言切換事件
+        document.getElementById('lang-select').addEventListener('change', (e) => {
+            const t = i18n[e.target.value];
+            document.getElementById('ui-hero-title').textContent = t.heroTitle;
+            document.getElementById('ui-hero-sub').textContent = t.heroSub;
+            document.getElementById('ui-autorotate').textContent = t.autorotate;
+            document.getElementById('ui-env-label').textContent = t.envLabel;
+            document.getElementById('ui-audio-title').textContent = t.audioTitle;
+            document.getElementById('ui-platform-title').textContent = t.platformTitle;
+            document.getElementById('guide-quote').textContent = t.quote;
+            Object.keys(t.envs).forEach(key => {
+                const el = document.querySelector(`.env-name-${key}`);
+                if (el) el.textContent = t.envs[key];
+            });
+            showToast(`已切換語言：${e.target.options[e.target.selectedIndex].text}`);
+        });
+
+        // 模擬語音導覽播放
+        let isPlaying = false;
+        let audioPct = 33;
+        let audioInterval = null;
+        document.getElementById('audio-play-btn').addEventListener('click', () => {
+            isPlaying = !isPlaying;
+            const icon = document.getElementById('audio-play-icon');
+            if (isPlaying) {
+                icon.setAttribute('data-lucide', 'pause');
+                lucide.createIcons();
+                audioInterval = setInterval(() => {
+                    audioPct = (audioPct + 1) % 101;
+                    document.getElementById('audio-progress').style.width = audioPct + '%';
+                    const secs = Math.floor((audioPct / 100) * 225);
+                    const m = String(Math.floor(secs / 60)).padStart(2, '0');
+                    const s = String(secs % 60).padStart(2, '0');
+                    document.getElementById('audio-time').textContent = `${m}:${s}`;
+                }, 400);
+                showToast('正在播放空間語音導覽（模擬）');
+            } else {
+                icon.setAttribute('data-lucide', 'play');
+                lucide.createIcons();
+                clearInterval(audioInterval);
+            }
+        });
+
+        // SharePlay 模擬按鈕
+        document.getElementById('shareplay-btn').addEventListener('click', () => {
+            showToast('SharePlay 同樂模式已就緒：可邀請好友同步逛展！');
+        });
+
+        // --- Three.js 3D 互動場景 ---
+        let scene, camera, renderer, artifactMesh, ringMesh, keyLight;
+        let autoRotate = true;
+        let isDragging = false;
+        let prevMouse = { x: 0, y: 0 };
+
+        function initThree() {
+            const container = document.getElementById('three-mount');
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x0b0b0f, 0.08);
+
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+            camera.position.set(0, 0.8, 5.2);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            // 燈光系統
+            const ambient = new THREE.AmbientLight(0xffffff, 0.45);
+            scene.add(ambient);
+
+            keyLight = new THREE.PointLight(0xffd27d, 2.2, 20);
+            keyLight.position.set(4, 5, 4);
+            scene.add(keyLight);
+
+            const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.9);
+            rimLight.position.set(-4, 2, -4);
+            scene.add(rimLight);
+
+            // 展台光環
+            const ringGeo = new THREE.TorusGeometry(1.75, 0.025, 16, 100);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25 });
+            ringMesh = new THREE.Mesh(ringGeo, ringMat);
+            ringMesh.rotation.x = Math.PI / 2;
+            ringMesh.position.y = -1.35;
+            scene.add(ringMesh);
+
+            // 預設文物幾何體
+            setArtifactShape('torus', 0xe5e5e5);
+
+            // 鼠標 / 觸控拖曳互動
+            const dom = renderer.domElement;
+            dom.addEventListener('mousedown', (e) => { isDragging = true; prevMouse = { x: e.clientX, y: e.clientY }; });
+            window.addEventListener('mouseup', () => isDragging = false);
+            window.addEventListener('mousemove', (e) => {
+                if (!isDragging || !artifactMesh) return;
+                artifactMesh.rotation.y += (e.clientX - prevMouse.x) * 0.008;
+                artifactMesh.rotation.x += (e.clientY - prevMouse.y) * 0.008;
+                prevMouse = { x: e.clientX, y: e.clientY };
+            });
+
+            dom.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    isDragging = true;
+                    prevMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                }
+            }, { passive: true });
+            window.addEventListener('touchend', () => isDragging = false);
+            dom.addEventListener('touchmove', (e) => {
+                if (!isDragging || !artifactMesh || e.touches.length !== 1) return;
+                artifactMesh.rotation.y += (e.touches[0].clientX - prevMouse.x) * 0.01;
+                artifactMesh.rotation.x += (e.touches[0].clientY - prevMouse.y) * 0.01;
+                prevMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }, { passive: true });
+
+            dom.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                camera.position.z = Math.max(2.8, Math.min(8, camera.position.z + e.deltaY * 0.004));
+            }, { passive: false });
+
+            window.addEventListener('resize', () => {
+                if (!container) return;
+                camera.aspect = container.clientWidth / container.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, container.clientHeight);
+            });
+
+            animate();
+        }
+
+        function setArtifactShape(type, colorHex) {
+            if (artifactMesh) scene.remove(artifactMesh);
+            let geo;
+            if (type === 'octa') geo = new THREE.OctahedronGeometry(1.15, 0);
+            else if (type === 'icosa') geo = new THREE.IcosahedronGeometry(1.1, 0);
+            else if (type === 'pyramid') geo = new THREE.ConeGeometry(1.25, 1.85, 4);
+            else geo = new THREE.TorusKnotGeometry(0.85, 0.28, 128, 16);
+
+            const mat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                roughness: 0.22,
+                metalness: 0.65
+            });
+            artifactMesh = new THREE.Mesh(geo, mat);
+            scene.add(artifactMesh);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (artifactMesh && autoRotate && !isDragging) {
+                artifactMesh.rotation.y += 0.006;
+                artifactMesh.rotation.x = Math.sin(Date.now() * 0.001) * 0.15;
+            }
+            if (ringMesh) {
+                ringMesh.rotation.z -= 0.002;
+            }
+            renderer.render(scene, camera);
+        }
+
+        // 切換自動旋轉
+        document.getElementById('toggle-auto-rotate').addEventListener('click', (e) => {
+            autoRotate = !autoRotate;
+            e.currentTarget.classList.toggle('active', autoRotate);
+        });
+
+        // 切換虛擬環境
+        document.querySelectorAll('.env-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.env-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                const envKey = btn.dataset.env;
+                const cfg = envConfigs[envKey];
+                document.getElementById('ambient-bg').style.background = cfg.bgGlow;
+                document.getElementById('env-badge').textContent = btn.querySelector('span').textContent;
+                document.getElementById('artifact-title').textContent = cfg.title;
+                document.getElementById('artifact-desc').textContent = cfg.desc;
+                keyLight.color.setHex(cfg.lightColor);
+                scene.fog.color.setHex(cfg.fogColor);
+                setArtifactShape(cfg.shape, cfg.materialColor);
+            });
+        });
+
+        window.onload = initThree;
+    </script>
+</body>
+</html>

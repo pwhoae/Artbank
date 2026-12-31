@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>謎底時鐘互動體驗與功能總覽</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* 基礎字體與自訂翻頁動畫樣式 */
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    .mono-num {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 翻頁卡片容器 */
+    .flip-card {
+      position: relative;
+      perspective: 900px;
+      border-radius: 1.15rem;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .flip-half {
+      position: relative;
+      height: 50%;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+    }
+
+    .flip-half.top {
+      align-items: flex-end;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.35);
+    }
+
+    .flip-half.bottom {
+      align-items: flex-start;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .flip-half span {
+      display: block;
+      line-height: 1;
+    }
+
+    .flip-half.top span {
+      transform: translateY(50%);
+    }
+
+    .flip-half.bottom span {
+      transform: translateY(-50%);
+    }
+
+    /* 翻頁動態葉片 */
+    .flip-leaf-top,
+    .flip-leaf-bottom {
+      position: absolute;
+      left: 0;
+      width: 100%;
+      height: 50%;
+      overflow: hidden;
+      backface-visibility: hidden;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .flip-leaf-top {
+      top: 0;
+      transform-origin: bottom center;
+      align-items: flex-end;
+      display: flex;
+      justify-content: center;
+    }
+
+    .flip-leaf-top span {
+      transform: translateY(50%);
+    }
+
+    .flip-leaf-bottom {
+      bottom: 0;
+      transform-origin: top center;
+      align-items: flex-start;
+      display: flex;
+      justify-content: center;
+      transform: rotateX(90deg);
+    }
+
+    .flip-leaf-bottom span {
+      transform: translateY(-50%);
+    }
+
+    .is-flipping .flip-leaf-top {
+      animation: flipTop 0.32s cubic-bezier(0.37, 0.01, 0.72, 0.38) forwards;
+    }
+
+    .is-flipping .flip-leaf-bottom {
+      animation: flipBottom 0.32s 0.32s cubic-bezier(0.25, 0.85, 0.45, 1) forwards;
+    }
+
+    @keyframes flipTop {
+      0% { transform: rotateX(0deg); }
+      100% { transform: rotateX(-90deg); }
+    }
+
+    @keyframes flipBottom {
+      0% { transform: rotateX(90deg); }
+      100% { transform: rotateX(0deg); }
+    }
+
+    /* 主題變數定義 */
+    .theme-classic {
+      --bg-page: #0b0d12;
+      --card-bg: #171a22;
+      --card-fg: #f3f4f6;
+      --accent: #f59e0b;
+      --glass: rgba(23, 26, 34, 0.72);
+      --border: rgba(255, 255, 255, 0.12);
+    }
+
+    .theme-frost {
+      --bg-page: #0f172a;
+      --card-bg: rgba(255, 255, 255, 0.14);
+      --card-fg: #f8fafc;
+      --accent: #38bdf8;
+      --glass: rgba(255, 255, 255, 0.12);
+      --border: rgba(255, 255, 255, 0.25);
+    }
+
+    .theme-nixie {
+      --bg-page: #120904;
+      --card-bg: #241106;
+      --card-fg: #ff9e44;
+      --accent: #ff5e00;
+      --glass: rgba(36, 17, 6, 0.78);
+      --border: rgba(255, 158, 68, 0.28);
+    }
+
+    .theme-liquid {
+      --bg-page: #070b19;
+      --card-bg: rgba(148, 163, 184, 0.16);
+      --card-fg: #e2e8f0;
+      --accent: #a855f7;
+      --glass: rgba(15, 23, 42, 0.55);
+      --border: rgba(226, 232, 240, 0.28);
+    }
+
+    .theme-paper {
+      --bg-page: #e7e5e4;
+      --card-bg: #fafaf9;
+      --card-fg: #1c1917;
+      --accent: #ea580c;
+      --glass: rgba(255, 255, 255, 0.75);
+      --border: rgba(28, 25, 23, 0.14);
+    }
+
+    .nixie-glow {
+      text-shadow: 0 0 18px rgba(255, 120, 30, 0.8), 0 0 42px rgba(255, 80, 0, 0.45);
+    }
+
+    /* 積雪粒子動畫 */
+    .snow-flake {
+      position: absolute;
+      top: -10px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.85);
+      pointer-events: none;
+      animation: snowFall linear infinite;
+    }
+
+    @keyframes snowFall {
+      0% { transform: translateY(-10px) translateX(0); opacity: 0; }
+      15% { opacity: 0.9; }
+      100% { transform: translateY(100vh) translateX(36px); opacity: 0.1; }
+    }
+  </style>
+</head>
+<body id="appBody" class="theme-classic min-h-screen transition-colors duration-500 overflow-x-hidden" style="background: var(--bg-page); color: var(--card-fg);">
+  <!-- 背景積雪層 -->
+  <div id="snowLayer" class="fixed inset-0 pointer-events-none z-0 hidden"></div>
+
+  <!-- 背景 Liquid Glass 光暈 -->
+  <div class="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+    <div id="orb1" class="absolute -top-24 -left-24 w-80 h-80 rounded-full blur-3xl opacity-25 transition-all duration-700" style="background: var(--accent);"></div>
+    <div id="orb2" class="absolute -bottom-24 -right-24 w-96 h-96 rounded-full blur-3xl opacity-20 transition-all duration-700" style="background: var(--card-fg);"></div>
+  </div>
+
+  <div class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-8">
+    <!-- 頂部導覽與品牌資訊 -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 rounded-3xl p-5 sm:p-6 backdrop-blur-xl border" style="background: var(--glass); border-color: var(--border);">
+      <div>
+        <div class="inline-flex items-center gap-2 text-xs font-semibold px-3 py-1 rounded-full mb-2 border" style="border-color: var(--border); color: var(--accent);">
+          <span>謎底科技 MD Studio</span>
+          <span>•</span>
+          <span>2022 Apple Design Award 提名</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">謎底時鐘互動體驗與指南</h1>
+        <p class="text-sm opacity-80 mt-1">翻頁動畫、主題磨砂與 StandBy 桌鐘模擬，並整理跨平台與訂閱重點。</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <button id="soundToggle" type="button" class="px-4 py-2.5 rounded-2xl text-sm font-semibold border transition hover:scale-[1.02] active:scale-95" style="border-color: var(--border); background: var(--card-bg);">
+          翻頁音效：開
+        </button>
+        <button id="snowToggle" type="button" class="px-4 py-2.5 rounded-2xl text-sm font-semibold border transition hover:scale-[1.02] active:scale-95" style="border-color: var(--border); background: var(--card-bg);">
+          翻頁積雪：關
+        </button>
+        <button id="standbyToggle" type="button" class="px-4 py-2.5 rounded-2xl text-sm font-semibold border transition hover:scale-[1.02] active:scale-95" style="border-color: var(--border); background: var(--card-bg);">
+          StandBy 桌鐘模式
+        </button>
+      </div>
+    </header>
+
+    <!-- 主時鐘與計時器工作區 -->
+    <section class="rounded-3xl p-5 sm:p-8 backdrop-blur-xl border shadow-2xl space-y-6" style="background: var(--glass); border-color: var(--border);">
+      <!-- 模式切換列 -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex p-1 rounded-2xl border" style="border-color: var(--border); background: rgba(0,0,0,0.18);">
+          <button data-mode="clock" class="mode-btn px-4 py-2 rounded-xl text-sm font-semibold transition" style="background: var(--accent); color: #0b0d12;">翻頁時鐘</button>
+          <button data-mode="pomodoro" class="mode-btn px-4 py-2 rounded-xl text-sm font-semibold transition opacity-80">番茄鐘 25:00</button>
+          <button data-mode="countdown" class="mode-btn px-4 py-2 rounded-xl text-sm font-semibold transition opacity-80">倒計時</button>
+          <button data-mode="stopwatch" class="mode-btn px-4 py-2 rounded-xl text-sm font-semibold transition opacity-80">正計時</button>
+        </div>
+
+        <!-- 主題選擇器 -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs opacity-75 mr-1">主題預覽：</span>
+          <button data-theme="theme-classic" class="theme-btn px-3 py-1.5 rounded-xl text-xs font-semibold border" style="border-color: var(--border);">經典黑</button>
+          <button data-theme="theme-frost" class="theme-btn px-3 py-1.5 rounded-xl text-xs font-semibold border" style="border-color: var(--border);">磨砂玻璃</button>
+          <button data-theme="theme-nixie" class="theme-btn px-3 py-1.5 rounded-xl text-xs font-semibold border" style="border-color: var(--border);">3D 輝光管</button>
+          <button data-theme="theme-liquid" class="theme-btn px-3 py-1.5 rounded-xl text-xs font-semibold border" style="border-color: var(--border);">Liquid Glass</button>
+          <button data-theme="theme-paper" class="theme-btn px-3 py-1.5 rounded-xl text-xs font-semibold border" style="border-color: var(--border);">暖白紙感</button>
+        </div>
+      </div>
+
+      <!-- 翻頁時鐘本體 -->
+      <div id="clockDisplay" class="grid grid-cols-3 gap-3 sm:gap-6 items-center py-4 sm:py-8">
+        <!-- 時 -->
+        <div id="cardHour" class="flip-card aspect-[4/3] sm:aspect-[16/11] border backdrop-blur-md" style="background: var(--card-bg); border-color: var(--border);">
+          <div class="flip-half top"><span class="mono-num text-5xl sm:text-7xl md:text-8xl font-extrabold">00</span></div>
+          <div class="flip-half bottom"><span class="mono-num text-5xl sm:text-7xl md:text-8xl font-extrabold">00</span></div>
+          <div class="flip-leaf-top" style="background: var(--card-bg);"><span class="mono-num text-5xl sm:text-7xl md:text-8xl font-extrabold">00</span></div>
+          <div class="flip-leaf-bottom" style="background: var(--card-bg);"><span class="mono-num text-5xl sm:text-7xl md:text-8xl font-extrabold">00</span></div>
+          <div class="absolute bottom-2.5 left-3 text-[11px] uppercase tracking-widest opacity-60">HR</div>
+        </div>
+
+        <!-- 分 -->
+        <div id="cardMin" class="flip-card aspect-[4/3] sm:aspect-[16/11] border backdrop-blur-md" style="background: var(--card-bg); border-color: var(--border);">
+          <div class="flip-half top"><span class="mono-num text-5xl sm:text-7xl md:text-8xl font-extrabold">00</span></div>
+          <div class="flip-half bottom"><span class="mono-num text-5xl sm:text-7xl md:text-8xl font-extrabold">00</span></div>
+          <div class="flip-leaf-top" style="background: var(--card-bg);"><span class="mono-num text-5xl sm:text-7xl md:text-8xl font-extrabold">00</span></div>
+          <div class="flip-leaf-bottom" style="background: var(--card-bg);"><span class="mono-num text-5xl sm:text-7xl md:text-8xl font-extrabold">00</span></div>
+          <div class="absolute bottom-2.5 left-3 text-[11px] uppercase tracking-widest opacity-60">MIN</div>
+        </div>
+
+        <!-- 秒 -->
+        <div id="cardSec" class="flip-card aspect-[4/3] sm:aspect-[16/11] border backdrop-blur-md" style="background: var(--card-bg); border-color: var(--border);">
+          <div class="flip-half top"><span class="mono-num text-5xl sm:text-7xl md:text-8xl font-extrabold">00</span></div>
+          <div class="flip-half bottom"><span class="mono-num text-5xl sm:text-7xl md:text-8xl font-extrabold">00</span></div>
+          <div class="flip-leaf-top" style="background: var(--card-bg);"><span class="mono-num text-5xl sm:text-7xl md:text-8xl font-extrabold">00</span></div>
+          <div class="flip-leaf-bottom" style="background: var(--card-bg);"><span class="mono-num text-5xl sm:text-7xl md:text-8xl font-extrabold">00</span></div>
+          <div class="absolute bottom-2.5 left-3 text-[11px] uppercase tracking-widest opacity-60">SEC</div>
+        </div>
+      </div>
+
+      <!-- 計時器控制列 -->
+      <div id="timerControls" class="hidden flex-wrap items-center justify-between gap-4 pt-2 border-t" style="border-color: var(--border);">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="timerStartBtn" type="button" class="px-5 py-2.5 rounded-2xl text-sm font-bold transition active:scale-95" style="background: var(--accent); color: #0b0d12;">開始</button>
+          <button id="timerResetBtn" type="button" class="px-4 py-2.5 rounded-2xl text-sm font-semibold border transition" style="border-color: var(--border);">重設</button>
+          <div id="customCountdownInputs" class="hidden items-center gap-2 ml-2">
+            <input id="customMinutes" type="number" min="1" max="180" value="10" class="w-20 px-3 py-2 rounded-xl text-sm border bg-transparent" style="border-color: var(--border);" aria-label="倒計時分鐘" />
+            <span class="text-xs opacity-75">分鐘</span>
+          </div>
+        </div>
+        <div id="timerStatus" class="text-sm font-medium opacity-80">準備就緒</div>
+      </div>
+
+      <!-- 訊息提示區（取代 alert） -->
+      <div id="toastBanner" class="hidden rounded-2xl px-4 py-3 text-sm font-medium border" style="border-color: var(--accent); background: rgba(0,0,0,0.28);"></div>
+    </section>
+
+    <!-- 核心特色、收費與跨平台差異總覽 -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <article class="rounded-3xl p-6 backdrop-blur-xl border space-y-3" style="background: var(--glass); border-color: var(--border);">
+        <h2 class="text-lg font-bold" style="color: var(--accent);">主題與視覺美學</h2>
+        <ul class="text-sm space-y-2 opacity-90 list-disc pl-5">
+          <li>提供 24 款主題並持續擴充，支援透明、磨砂背景小工具與自訂 App 圖示。</li>
+          <li>iOS 端適配 Liquid Glass 設計與 StandBy 待命桌鐘顯示。</li>
+          <li>翻頁動畫與音效打磨，亦見過翻頁積雪效果、3D 輝光管等風格更新。</li>
+        </ul>
+      </article>
+
+      <article class="rounded-3xl p-6 backdrop-blur-xl border space-y-3" style="background: var(--glass); border-color: var(--border);">
+        <h2 class="text-lg font-bold" style="color: var(--accent);">實用計時與桌面擺設</h2>
+        <ul class="text-sm space-y-2 opacity-90 list-disc pl-5">
+          <li>內建倒計時、正計時、整點報時與鬧鐘，適合書枱專注或空間擺設。</li>
+          <li>搭配上方番茄鐘模式可快速建立 25 分鐘專注節奏。</li>
+          <li>同廠謎底科技另有 OffScreen 等專注工具可互相搭配。</li>
+        </ul>
+      </article>
+
+      <article class="rounded-3xl p-6 backdrop-blur-xl border space-y-3" style="background: var(--glass); border-color: var(--border);">
+        <h2 class="text-lg font-bold" style="color: var(--accent);">收費與跨平台提醒</h2>
+        <ul class="text-sm space-y-2 opacity-90 list-disc pl-5">
+          <li>基本下載免費；進階主題／功能可透過會員訂閱解鎖（官方承諾會員無廣告）。</li>
+          <li>若不續訂，請於到期前至少 24 小時在 Apple ID／iTunes 關閉自動續費。</li>
+          <li>iOS／iPadOS／Mac 生態適配較齊全；Android 可用基本翻頁與小工具，安裝前建議先看最新評論。</li>
+        </ul>
+      </article>
+    </section>
+  </div>
+
+  <script>
+    // 狀態管理
+    const state = {
+      mode: 'clock', // 'clock' | 'pomodoro' | 'countdown' | 'stopwatch'
+      theme: 'theme-classic',
+      soundEnabled: true,
+      snowEnabled: false,
+      standby: false,
+      timerRunning: false,
+      timerSeconds: 25 * 60,
+      lastDigits: { hour: '', min: '', sec: '' },
+      audioReady: false
+    };
+
+    const cards = {
+      hour: document.getElementById('cardHour'),
+      min: document.getElementById('cardMin'),
+      sec: document.getElementById('cardSec')
+    };
+
+    const toastBanner = document.getElementById('toastBanner');
+    let toastTimer = null;
+
+    function showToast(message) {
+      toastBanner.textContent = message;
+      toastBanner.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastBanner.classList.add('hidden'), 3600);
+    }
+
+    // 合成翻頁音效（無外部音檔依賴）
+    async function playFlipSound() {
+      if (!state.soundEnabled || typeof Tone === 'undefined') return;
+      try {
+        if (!state.audioReady) {
+          await Tone.start();
+          state.audioReady = true;
+        }
+        const noise = new Tone.NoiseSynth({
+          noise: { type: 'white' },
+          envelope: { attack: 0.002, decay: 0.045, sustain: 0 }
+        }).toDestination();
+        noise.volume.value = -22;
+        noise.triggerAttackRelease('32n');
+      } catch (_) {
+        // 使用者尚未互動或瀏覽器限制音訊時靜默略過
+      }
+    }
+
+    // 更新單張翻頁卡片並觸發動畫
+    function setCardValue(cardEl, nextText) {
+      const topSpan = cardEl.querySelector('.flip-half.top span');
+      const bottomSpan = cardEl.querySelector('.flip-half.bottom span');
+      const leafTopSpan = cardEl.querySelector('.flip-leaf-top span');
+      const leafBottomSpan = cardEl.querySelector('.flip-leaf-bottom span');
+      const currentText = bottomSpan.textContent;
+
+      if (currentText === nextText) return;
+
+      leafTopSpan.textContent = currentText;
+      leafBottomSpan.textContent = nextText;
+      topSpan.textContent = nextText;
+
+      cardEl.classList.remove('is-flipping');
+      void cardEl.offsetWidth;
+      cardEl.classList.add('is-flipping');
+
+      setTimeout(() => {
+        bottomSpan.textContent = nextText;
+      }, 320);
+
+      playFlipSound();
+    }
+
+    function pad2(n) {
+      return String(Math.max(0, Math.floor(n))).padStart(2, '0');
+    }
+
+    function formatDisplayParts() {
+      if (state.mode === 'clock') {
+        const now = new Date();
+        return {
+          h: pad2(now.getHours()),
+          m: pad2(now.getMinutes()),
+          s: pad2(now.getSeconds())
+        };
+      }
+      const total = Math.max(0, state.timerSeconds);
+      const h = pad2(Math.floor(total / 3600));
+      const m = pad2(Math.floor((total % 3600) / 60));
+      const s = pad2(total % 60);
+      return { h, m, s };
+    }
+
+    function tick() {
+      if (state.mode === 'pomodoro' || state.mode === 'countdown') {
+        if (state.timerRunning) {
+          if (state.timerSeconds > 0) {
+            state.timerSeconds -= 1;
+          } else {
+            state.timerRunning = false;
+            document.getElementById('timerStartBtn').textContent = '開始';
+            showToast(state.mode === 'pomodoro' ? '番茄鐘完成！休息 5 分鐘吧。' : '倒計時結束！');
+          }
+        }
+      } else if (state.mode === 'stopwatch' && state.timerRunning) {
+        state.timerSeconds += 1;
+      }
+
+      const { h, m, s } = formatDisplayParts();
+      setCardValue(cards.hour, h);
+      setCardValue(cards.min, m);
+      setCardValue(cards.sec, s);
+
+      const statusEl = document.getElementById('timerStatus');
+      if (state.mode !== 'clock') {
+        statusEl.textContent = state.timerRunning ? '計時進行中…' : '已暫停 / 待命';
+      }
+    }
+
+    // 主題切換
+    function applyTheme(themeClass) {
+      const body = document.getElementById('appBody');
+      body.classList.remove('theme-classic', 'theme-frost', 'theme-nixie', 'theme-liquid', 'theme-paper');
+      body.classList.add(themeClass);
+      state.theme = themeClass;
+
+      const clockDisplay = document.getElementById('clockDisplay');
+      clockDisplay.classList.toggle('nixie-glow', themeClass === 'theme-nixie');
+    }
+
+    document.querySelectorAll('.theme-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyTheme(btn.dataset.theme);
+        showToast(`已切換至「${btn.textContent}」主題預覽`);
+      });
+    });
+
+    // 模式切換
+    function setMode(mode) {
+      state.mode = mode;
+      state.timerRunning = false;
+      document.getElementById('timerStartBtn').textContent = '開始';
+
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        const active = btn.dataset.mode === mode;
+        btn.style.background = active ? 'var(--accent)' : 'transparent';
+        btn.style.color = active ? '#0b0d12' : 'inherit';
+        btn.classList.toggle('opacity-80', !active);
+      });
+
+      const timerControls = document.getElementById('timerControls');
+      const customInputs = document.getElementById('customCountdownInputs');
+
+      if (mode === 'clock') {
+        timerControls.classList.add('hidden');
+        customInputs.classList.add('hidden');
+      } else {
+        timerControls.classList.remove('hidden');
+        timerControls.classList.add('flex');
+        if (mode === 'pomodoro') {
+          state.timerSeconds = 25 * 60;
+          customInputs.classList.add('hidden');
+        } else if (mode === 'countdown') {
+          const mins = Math.max(1, Number(document.getElementById('customMinutes').value) || 10);
+          state.timerSeconds = mins * 60;
+          customInputs.classList.remove('hidden');
+          customInputs.classList.add('flex');
+        } else if (mode === 'stopwatch') {
+          state.timerSeconds = 0;
+          customInputs.classList.add('hidden');
+        }
+      }
+      tick();
+    }
+
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    });
+
+    document.getElementById('timerStartBtn').addEventListener('click', () => {
+      state.timerRunning = !state.timerRunning;
+      document.getElementById('timerStartBtn').textContent = state.timerRunning ? '暫停' : '開始';
+      playFlipSound();
+    });
+
+    document.getElementById('timerResetBtn').addEventListener('click', () => {
+      setMode(state.mode);
+      showToast('計時器已重設');
+    });
+
+    document.getElementById('customMinutes').addEventListener('change', (e) => {
+      if (state.mode === 'countdown') {
+        const mins = Math.max(1, Math.min(180, Number(e.target.value) || 10));
+        e.target.value = mins;
+        state.timerSeconds = mins * 60;
+        tick();
+      }
+    });
+
+    // 音效、積雪、StandBy 開關
+    document.getElementById('soundToggle').addEventListener('click', (e) => {
+      state.soundEnabled = !state.soundEnabled;
+      e.target.textContent = `翻頁音效：${state.soundEnabled ? '開' : '關'}`;
+    });
+
+    function buildSnow() {
+      const layer = document.getElementById('snowLayer');
+      layer.innerHTML = '';
+      for (let i = 0; i < 36; i++) {
+        const flake = document.createElement('div');
+        const size = 2 + Math.random() * 4;
+        flake.className = 'snow-flake';
+        flake.style.width = `${size}px`;
+        flake.style.height = `${size}px`;
+        flake.style.left = `${Math.random() * 100}%`;
+        flake.style.animationDuration = `${6 + Math.random() * 8}s`;
+        flake.style.animationDelay = `${-Math.random() * 10}s`;
+        layer.appendChild(flake);
+      }
+    }
+
+    document.getElementById('snowToggle').addEventListener('click', (e) => {
+      state.snowEnabled = !state.snowEnabled;
+      const layer = document.getElementById('snowLayer');
+      if (state.snowEnabled) {
+        buildSnow();
+        layer.classList.remove('hidden');
+      } else {
+        layer.classList.add('hidden');
+      }
+      e.target.textContent = `翻頁積雪：${state.snowEnabled ? '開' : '關'}`;
+    });
+
+    document.getElementById('standbyToggle').addEventListener('click', (e) => {
+      state.standby = !state.standby;
+      document.querySelector('header').classList.toggle('hidden', state.standby);
+      document.querySelectorAll('section')[1].classList.toggle('hidden', state.standby);
+      e.target.textContent = state.standby ? '退出 StandBy' : 'StandBy 桌鐘模式';
+      showToast(state.standby ? '已進入 StandBy 桌鐘模式' : '已恢復完整總覽');
+    });
+
+    // 初始化
+    window.addEventListener('DOMContentLoaded', () => {
+      const { h, m, s } = formatDisplayParts();
+      [cards.hour, cards.min, cards.sec].forEach((c, idx) => {
+        const val = [h, m, s][idx];
+        c.querySelectorAll('span').forEach((sp) => (sp.textContent = val));
+      });
+      setInterval(tick, 1000);
+    });
+  </script>
+</body>
+</html>

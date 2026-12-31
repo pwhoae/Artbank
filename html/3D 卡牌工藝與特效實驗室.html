@@ -1,0 +1,1446 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D 卡牌工藝與特效實驗室</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #f4f6f9;
+      color: #1e293b;
+      overflow-x: hidden;
+    }
+
+    /* Subtle studio dot grid for the light-mode stage */
+    .studio-grid {
+      background-color: #f1f5f9;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* Custom sleek range sliders for light UI */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      outline: none;
+      transition: background 0.15s;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #2563eb;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(37, 99, 235, 0.35);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #2563eb;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(37, 99, 235, 0.35);
+      cursor: pointer;
+    }
+
+    /* Card 3D container */
+    .card-perspective-wrap {
+      perspective: 1100px;
+      touch-action: none;
+    }
+    .card-3d-shell {
+      position: relative;
+      border-radius: 18px;
+      transform-style: preserve-3d;
+      box-shadow:
+        0 25px 50px -12px rgba(15, 23, 42, 0.22),
+        0 8px 18px -6px rgba(15, 23, 42, 0.12),
+        0 0 0 1px rgba(255, 255, 255, 0.7) inset;
+      will-change: transform;
+      background: #0f172a;
+      overflow: hidden;
+    }
+    .card-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 18px;
+    }
+
+    /* Dropzone highlight */
+    .drop-active {
+      outline: 3px dashed #2563eb !important;
+      outline-offset: 6px;
+      background-color: rgba(219, 234, 254, 0.55) !important;
+    }
+
+    /* Custom thin scrollbar */
+    .thin-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Toast animation */
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-anim {
+      animation: toastIn 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Toolbar -->
+  <header class="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 shadow-sm">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">3D 卡牌工藝與特效實驗室</h1>
+        <p class="text-[11px] text-slate-500">WebGL 即時渲染 · 還原 6 種遊戲卡牌工藝</p>
+      </div>
+    </div>
+
+    <!-- Preset Example Deck Selector + Quick Actions -->
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="flex items-center bg-slate-100 rounded-lg p-1 border border-slate-200">
+        <button id="btnDeck0" onclick="loadBuiltInDeck(0)" class="px-2.5 py-1 text-xs font-medium rounded-md transition bg-white text-blue-700 shadow-sm">範例：星穹聖騎士</button>
+        <button id="btnDeck1" onclick="loadBuiltInDeck(1)" class="px-2.5 py-1 text-xs font-medium rounded-md transition text-slate-600 hover:text-slate-900">範例：緋櫻魔導士</button>
+      </div>
+
+      <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+        </svg>
+        上傳主卡圖
+        <input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'main')">
+      </label>
+
+      <button onclick="openAuxiliaryModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/>
+        </svg>
+        輔助貼圖管理
+      </button>
+
+      <button onclick="exportCardPNG()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+        </svg>
+        匯出 PNG
+      </button>
+    </div>
+  </header>
+
+  <!-- Preset Effects Bar -->
+  <div class="bg-white border-b border-slate-200 px-4 py-2 flex items-center gap-2 overflow-x-auto thin-scroll">
+    <span class="text-xs font-semibold text-slate-500 whitespace-nowrap mr-1">預設組合：</span>
+    <button onclick="applyPreset('clean')" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition whitespace-nowrap">純淨卡面</button>
+    <button onclick="applyPreset('foil')" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition whitespace-nowrap">① 閃膜彩虹卡</button>
+    <button onclick="applyPreset('emboss')" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition whitespace-nowrap">② 浮雕工藝卡</button>
+    <button onclick="applyPreset('anim')" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition whitespace-nowrap">③ 影之詩動態卡</button>
+    <button onclick="applyPreset('depth')" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition whitespace-nowrap">④ 3D 深度視差</button>
+    <button onclick="applyPreset('layers')" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition whitespace-nowrap">⑤ 多圖層立體卡</button>
+    <button onclick="applyPreset('lenticular')" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition whitespace-nowrap">⑥ 光柵變換卡</button>
+    <button onclick="applyPreset('all')" class="preset-btn px-2.5 py-1 rounded-full text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition whitespace-nowrap">全開測試模式</button>
+  </div>
+
+  <!-- Main Two-Column Workbench -->
+  <main class="flex-1 flex flex-col lg:flex-row min-h-0">
+
+    <!-- Left / Center: Spacious 3D Card Stage -->
+    <section id="stageDropzone" class="flex-1 studio-grid relative flex flex-col items-center justify-center p-6 sm:p-10 min-h-[520px] lg:min-h-0 transition-colors">
+
+      <!-- Stage Top Floating Controls -->
+      <div class="w-full max-w-2xl flex flex-wrap items-center justify-between gap-2 mb-6 z-10">
+        <div class="flex items-center gap-1.5 bg-white/90 backdrop-blur border border-slate-200 rounded-xl p-1 shadow-sm">
+          <button id="modeFollow" onclick="setMotionMode('follow')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-blue-600 text-white transition">跟隨滑鼠</button>
+          <button id="modeAuto" onclick="setMotionMode('auto')" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition">自動擺動展示</button>
+          <button onclick="resetCardAngle()" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition">重置視角</button>
+        </div>
+
+        <button onclick="toggleInspector()" id="btnInspector" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 backdrop-blur border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-white shadow-sm transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+          </svg>
+          檢視貼圖
+        </button>
+      </div>
+
+      <!-- 3D Card Display -->
+      <div class="card-perspective-wrap flex items-center justify-center w-full flex-1">
+        <div id="cardShell" class="card-3d-shell w-[280px] h-[392px] sm:w-[330px] sm:h-[462px] cursor-grab active:cursor-grabbing">
+          <canvas id="glCanvas" class="card-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Stage Bottom Status Hint -->
+      <div class="mt-6 flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-500">
+        <span class="bg-white/80 px-2.5 py-1 rounded-full border border-slate-200">傾角 X: <b id="readTiltX" class="text-slate-700">0.0°</b> / Y: <b id="readTiltY" class="text-slate-700">0.0°</b></span>
+        <span class="bg-white/80 px-2.5 py-1 rounded-full border border-slate-200">拖放圖片到此畫布可快速替換主卡圖</span>
+        <span class="bg-white/80 px-2.5 py-1 rounded-full border border-slate-200 hidden sm:inline">WebGL 2D/3D Shader · 60 FPS</span>
+      </div>
+
+      <!-- Collapsible Texture Inspector Bar -->
+      <div id="textureInspector" class="hidden w-full max-w-3xl mt-4 bg-white/95 backdrop-blur border border-slate-200 rounded-2xl p-3 shadow-lg z-20">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-xs font-bold text-slate-700">即時貼圖與圖層檢視</h3>
+          <button onclick="toggleInspector()" class="text-slate-400 hover:text-slate-600 text-xs">關閉</button>
+        </div>
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2" id="inspectorGrid">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Collapsible Effect Control Panel -->
+    <aside class="w-full lg:w-[390px] xl:w-[420px] bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col max-h-[85vh] lg:max-h-[calc(100vh-105px)] overflow-y-auto thin-scroll">
+      <div class="p-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white/95 backdrop-blur z-10">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">特效控制面板</h2>
+          <p class="text-[11px] text-slate-500">可自由開關並疊加組合全部 6 種特效</p>
+        </div>
+        <span id="activeCountBadge" class="text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">0 / 6 啟用</span>
+      </div>
+
+      <div class="p-3 space-y-2.5">
+
+        <!-- Effect 1: Holographic Foil -->
+        <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
+          <div class="flex items-center justify-between px-3.5 py-2.5 bg-slate-50/70">
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-md bg-gradient-to-tr from-pink-500 via-yellow-400 to-cyan-400 text-white text-[11px] font-bold flex items-center justify-center shadow-sm">1</span>
+              <span class="text-xs font-bold text-slate-800">閃膜 / 鐳射工藝 (Foil)</span>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="chkFoil" class="sr-only peer" onchange="syncStateFromUI()">
+              <div class="w-9 h-5 bg-slate-300 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+          </div>
+          <div class="p-3.5 space-y-3 border-t border-slate-100">
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">反光色帶 (Color Ramp)</span>
+              </div>
+              <select id="foilRamp" onchange="syncStateFromUI()" class="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 text-slate-800 focus:outline-none focus:border-blue-500">
+                <option value="0">🌈 彩虹漸變 (Rainbow)</option>
+                <option value="1">🌸 賽博粉藍 (Cyber Pink/Cyan)</option>
+                <option value="2">✨ 金銀箔 (Gold / Silver)</option>
+                <option value="3">🍀 翡翠極光 (Emerald Aurora)</option>
+              </select>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">閃膜強度</span>
+                <span id="valFoilIntensity" class="font-semibold text-slate-800">0.75</span>
+              </div>
+              <input type="range" id="foilIntensity" min="0" max="1.5" step="0.01" value="0.75" oninput="syncStateFromUI()">
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">光澤銳利度</span>
+                <span id="valFoilSharpness" class="font-semibold text-slate-800">2.2</span>
+              </div>
+              <input type="range" id="foilSharpness" min="0.5" max="6" step="0.1" value="2.2" oninput="syncStateFromUI()">
+            </div>
+            <label class="cursor-pointer inline-flex items-center gap-1.5 text-[11px] font-medium text-blue-600 hover:text-blue-700">
+              <span>上傳自訂 RGB 閃膜通道圖</span>
+              <input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'foilMask')">
+            </label>
+          </div>
+        </div>
+
+        <!-- Effect 2: Emboss / Normal Map -->
+        <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
+          <div class="flex items-center justify-between px-3.5 py-2.5 bg-slate-50/70">
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-md bg-slate-700 text-white text-[11px] font-bold flex items-center justify-center shadow-sm">2</span>
+              <span class="text-xs font-bold text-slate-800">浮雕工藝 (Normal Map)</span>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="chkEmboss" class="sr-only peer" onchange="syncStateFromUI()">
+              <div class="w-9 h-5 bg-slate-300 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+          </div>
+          <div class="p-3.5 space-y-3 border-t border-slate-100">
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">浮雕深度強度</span>
+                <span id="valEmbossStrength" class="font-semibold text-slate-800">1.2</span>
+              </div>
+              <input type="range" id="embossStrength" min="0" max="3" step="0.05" value="1.2" oninput="syncStateFromUI()">
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">光源角度偏移</span>
+                <span id="valLightAngle" class="font-semibold text-slate-800">45°</span>
+              </div>
+              <input type="range" id="lightAngle" min="0" max="360" step="1" value="45" oninput="syncStateFromUI()">
+            </div>
+            <label class="flex items-center gap-2 text-[11px] text-slate-700 cursor-pointer">
+              <input type="checkbox" id="chkEmbossOnly" onchange="syncStateFromUI()" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+              <span>僅顯示浮雕（關閉閃光，觀察純法線立體感）</span>
+            </label>
+            <label class="cursor-pointer inline-flex items-center gap-1.5 text-[11px] font-medium text-blue-600 hover:text-blue-700">
+              <span>上傳自訂法線貼圖 (Normal Map)</span>
+              <input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'normal')">
+            </label>
+          </div>
+        </div>
+
+        <!-- Effect 3: Animated Mask -->
+        <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
+          <div class="flex items-center justify-between px-3.5 py-2.5 bg-slate-50/70">
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-md bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center shadow-sm">3</span>
+              <span class="text-xs font-bold text-slate-800">動態圖效果 (類影之詩)</span>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="chkAnim" class="sr-only peer" onchange="syncStateFromUI()">
+              <div class="w-9 h-5 bg-slate-300 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+          </div>
+          <div class="p-3.5 space-y-3 border-t border-slate-100">
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">擺動幅度 (髮絲/衣擺)</span>
+                <span id="valAnimAmp" class="font-semibold text-slate-800">0.012</span>
+              </div>
+              <input type="range" id="animAmp" min="0" max="0.035" step="0.001" value="0.012" oninput="syncStateFromUI()">
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">擺動速度</span>
+                <span id="valAnimSpeed" class="font-semibold text-slate-800">2.0</span>
+              </div>
+              <input type="range" id="animSpeed" min="0.2" max="5" step="0.1" value="2.0" oninput="syncStateFromUI()">
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">流光與脈動強度</span>
+                <span id="valAnimGlow" class="font-semibold text-slate-800">0.85</span>
+              </div>
+              <input type="range" id="animGlow" min="0" max="1.5" step="0.05" value="0.85" oninput="syncStateFromUI()">
+            </div>
+            <label class="cursor-pointer inline-flex items-center gap-1.5 text-[11px] font-medium text-blue-600 hover:text-blue-700">
+              <span>上傳自訂動態區域遮罩 (RGB)</span>
+              <input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'animMask')">
+            </label>
+          </div>
+        </div>
+
+        <!-- Effect 4: Depth Map Parallax -->
+        <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
+          <div class="flex items-center justify-between px-3.5 py-2.5 bg-slate-50/70">
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-md bg-cyan-600 text-white text-[11px] font-bold flex items-center justify-center shadow-sm">4</span>
+              <span class="text-xs font-bold text-slate-800">深度圖視差 (Depth Parallax)</span>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="chkDepth" class="sr-only peer" onchange="syncStateFromUI()">
+              <div class="w-9 h-5 bg-slate-300 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+          </div>
+          <div class="p-3.5 space-y-3 border-t border-slate-100">
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">視差強度</span>
+                <span id="valDepthStrength" class="font-semibold text-slate-800">0.045</span>
+              </div>
+              <input type="range" id="depthStrength" min="0" max="0.12" step="0.002" value="0.045" oninput="syncStateFromUI()">
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">不動值 (Focus Plane)</span>
+                <span id="valDepthFocus" class="font-semibold text-slate-800">0.55</span>
+              </div>
+              <input type="range" id="depthFocus" min="0" max="1" step="0.01" value="0.55" oninput="syncStateFromUI()">
+            </div>
+            <label class="cursor-pointer inline-flex items-center gap-1.5 text-[11px] font-medium text-blue-600 hover:text-blue-700">
+              <span>上傳自訂黑白深度圖</span>
+              <input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'depth')">
+            </label>
+          </div>
+        </div>
+
+        <!-- Effect 5: Multi-Layer Parallax -->
+        <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
+          <div class="flex items-center justify-between px-3.5 py-2.5 bg-slate-50/70">
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-md bg-purple-600 text-white text-[11px] font-bold flex items-center justify-center shadow-sm">5</span>
+              <span class="text-xs font-bold text-slate-800">多圖層視差 (Multi-Layer)</span>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="chkLayers" class="sr-only peer" onchange="syncStateFromUI()">
+              <div class="w-9 h-5 bg-slate-300 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+          </div>
+          <div class="p-3.5 space-y-3 border-t border-slate-100">
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">圖層深度間距</span>
+                <span id="valLayerSpacing" class="font-semibold text-slate-800">0.055</span>
+              </div>
+              <input type="range" id="layerSpacing" min="0" max="0.14" step="0.002" value="0.055" oninput="syncStateFromUI()">
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">基準不動層</span>
+              </div>
+              <select id="layerAnchor" onchange="syncStateFromUI()" class="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 text-slate-800">
+                <option value="0">背景層固定</option>
+                <option value="1" selected>中景角色層固定</option>
+                <option value="2">前景特效層固定</option>
+              </select>
+            </div>
+            <label class="flex items-center gap-2 text-[11px] text-slate-700 cursor-pointer">
+              <input type="checkbox" id="chkFgRotate" checked onchange="syncStateFromUI()" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+              <span>啟用前景層額外微小旋轉</span>
+            </label>
+            <div class="flex flex-wrap gap-3 text-[11px] font-medium text-blue-600">
+              <label class="cursor-pointer hover:text-blue-700">背景 PNG<input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'layerBg')"></label>
+              <label class="cursor-pointer hover:text-blue-700">角色 PNG<input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'layerMid')"></label>
+              <label class="cursor-pointer hover:text-blue-700">前景 PNG<input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'layerFg')"></label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Effect 6: Lenticular Switch -->
+        <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
+          <div class="flex items-center justify-between px-3.5 py-2.5 bg-slate-50/70">
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-md bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center shadow-sm">6</span>
+              <span class="text-xs font-bold text-slate-800">光柵圖效果 (Lenticular)</span>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="chkLenticular" class="sr-only peer" onchange="syncStateFromUI()">
+              <div class="w-9 h-5 bg-slate-300 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+          </div>
+          <div class="p-3.5 space-y-3 border-t border-slate-100">
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">條帶密度 (顆粒度)</span>
+                <span id="valLentStripes" class="font-semibold text-slate-800">42</span>
+              </div>
+              <input type="range" id="lentStripes" min="8" max="120" step="1" value="42" oninput="syncStateFromUI()">
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">過渡銳利度</span>
+                <span id="valLentSharp" class="font-semibold text-slate-800">0.28</span>
+              </div>
+              <input type="range" id="lentSharp" min="0.02" max="0.9" step="0.02" value="0.28" oninput="syncStateFromUI()">
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">切換靈敏度</span>
+                <span id="valLentSens" class="font-semibold text-slate-800">1.4</span>
+              </div>
+              <input type="range" id="lentSens" min="0.4" max="3.0" step="0.1" value="1.4" oninput="syncStateFromUI()">
+            </div>
+            <label class="cursor-pointer inline-flex items-center gap-1.5 text-[11px] font-medium text-blue-600 hover:text-blue-700">
+              <span>上傳光柵替換圖 B</span>
+              <input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'cardB')">
+            </label>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+
+  <!-- Auxiliary Texture Upload Modal -->
+  <div id="auxModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-5 border border-slate-200">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">輔助貼圖與多圖層管理</h3>
+          <p class="text-xs text-slate-500">所有上傳皆於瀏覽器本地即時處理，不會上傳至伺服器</p>
+        </div>
+        <button onclick="closeAuxiliaryModal()" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-500">✕</button>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+        <label class="cursor-pointer border border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/40 rounded-xl p-3 text-center transition">
+          <div class="font-semibold text-slate-800 mb-1">主卡圖 (Main)</div>
+          <div class="text-[11px] text-slate-500">JPG / PNG / WebP</div>
+          <input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'main')">
+        </label>
+        <label class="cursor-pointer border border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/40 rounded-xl p-3 text-center transition">
+          <div class="font-semibold text-slate-800 mb-1">閃膜 RGB 通道圖</div>
+          <div class="text-[11px] text-slate-500">R=強度 G=X傾角 B=噪點</div>
+          <input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'foilMask')">
+        </label>
+        <label class="cursor-pointer border border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/40 rounded-xl p-3 text-center transition">
+          <div class="font-semibold text-slate-800 mb-1">法線貼圖 (Normal)</div>
+          <div class="text-[11px] text-slate-500">紫藍色 Tangent Space</div>
+          <input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'normal')">
+        </label>
+        <label class="cursor-pointer border border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/40 rounded-xl p-3 text-center transition">
+          <div class="font-semibold text-slate-800 mb-1">動態遮罩 (Anim RGB)</div>
+          <div class="text-[11px] text-slate-500">R=流光 G=脈動 B=擺動</div>
+          <input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'animMask')">
+        </label>
+        <label class="cursor-pointer border border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/40 rounded-xl p-3 text-center transition">
+          <div class="font-semibold text-slate-800 mb-1">黑白深度圖 (Depth)</div>
+          <div class="text-[11px] text-slate-500">白=近處 / 黑=遠處</div>
+          <input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'depth')">
+        </label>
+        <label class="cursor-pointer border border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/40 rounded-xl p-3 text-center transition">
+          <div class="font-semibold text-slate-800 mb-1">光柵替換圖 B</div>
+          <div class="text-[11px] text-slate-500">與主卡圖對齊</div>
+          <input type="file" accept="image/*" class="hidden" onchange="handleTextureUpload(event, 'cardB')">
+        </label>
+      </div>
+      <div class="mt-4 pt-3 border-t border-slate-100 flex justify-end">
+        <button onclick="closeAuxiliaryModal()" class="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastBox" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
+
+  <script>
+    /* =========================================================================
+       1. Global App State & Spring Physics
+    ========================================================================= */
+    const state = {
+      motionMode: 'follow', // 'follow' | 'auto'
+      targetTiltX: 0, // -1 .. 1
+      targetTiltY: 0, // -1 .. 1
+      tiltX: 0,
+      tiltY: 0,
+      velX: 0,
+      velY: 0,
+      time: 0,
+
+      // Effect toggles & parameters
+      foilOn: true,
+      foilRamp: 0,
+      foilIntensity: 0.75,
+      foilSharpness: 2.2,
+
+      embossOn: false,
+      embossStrength: 1.2,
+      lightAngle: 45,
+      embossOnly: false,
+
+      animOn: false,
+      animAmp: 0.012,
+      animSpeed: 2.0,
+      animGlow: 0.85,
+
+      depthOn: false,
+      depthStrength: 0.045,
+      depthFocus: 0.55,
+
+      layersOn: false,
+      layerSpacing: 0.055,
+      layerAnchor: 1,
+      fgRotate: true,
+
+      lenticularOn: false,
+      lentStripes: 42,
+      lentSharp: 0.28,
+      lentSens: 1.4,
+    };
+
+    const CW = 600, CH = 840; // Internal procedural texture resolution
+    const textureCanvases = {}; // Stores HTMLCanvasElement or HTMLImageElement for inspector preview
+
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      box.innerHTML = `<div class="toast-anim bg-slate-900 text-white text-xs font-medium px-4 py-2 rounded-full shadow-xl">${msg}</div>`;
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { box.innerHTML = ''; }, 2400);
+    }
+
+    /* =========================================================================
+       2. Procedural High-Quality Built-in Card Generators (2 Themes)
+    ========================================================================= */
+    function makeCanvas() {
+      const c = document.createElement('canvas');
+      c.width = CW; c.height = CH;
+      return c;
+    }
+
+    function generateCardDeck(themeIndex) {
+      const isPaladin = themeIndex === 0;
+
+      // Colors per theme
+      const bgTop = isPaladin ? '#1e3a8a' : '#4a1d4f';
+      const bgMid = isPaladin ? '#3b82f6' : '#db2777';
+      const bgBot = isPaladin ? '#dbeafe' : '#fde68a';
+      const accent = isPaladin ? '#facc15' : '#f472b6';
+      const accent2 = isPaladin ? '#38bdf8' : '#a78bfa';
+      const titleText = isPaladin ? '星穹聖騎士' : '緋櫻魔導士';
+      const subText = isPaladin ? 'CELESTIAL PALADIN · SSR' : 'SAKURA ARCHMAGE · SSR';
+
+      // --- Layer 1: Background ---
+      const layerBg = makeCanvas();
+      const bctx = layerBg.getContext('2d');
+      const g = bctx.createLinearGradient(0, 0, 0, CH);
+      g.addColorStop(0, bgTop);
+      g.addColorStop(0.58, bgMid);
+      g.addColorStop(1, bgBot);
+      bctx.fillStyle = g;
+      bctx.fillRect(0, 0, CW, CH);
+
+      // Sunburst / Magic Halo
+      const halo = bctx.createRadialGradient(CW * 0.5, CH * 0.38, 20, CW * 0.5, CH * 0.38, 320);
+      halo.addColorStop(0, isPaladin ? 'rgba(255,250,205,0.95)' : 'rgba(255,228,242,0.92)');
+      halo.addColorStop(0.45, isPaladin ? 'rgba(125,211,252,0.35)' : 'rgba(244,114,182,0.35)');
+      halo.addColorStop(1, 'rgba(255,255,255,0)');
+      bctx.fillStyle = halo;
+      bctx.fillRect(0, 0, CW, CH);
+
+      // Geometric Magic Circle
+      bctx.save();
+      bctx.translate(CW / 2, CH * 0.38);
+      bctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      bctx.lineWidth = 3;
+      bctx.beginPath(); bctx.arc(0, 0, 175, 0, Math.PI * 2); bctx.stroke();
+      bctx.lineWidth = 1.5;
+      bctx.beginPath(); bctx.arc(0, 0, 152, 0, Math.PI * 2); bctx.stroke();
+      for (let i = 0; i < 12; i++) {
+        bctx.rotate(Math.PI / 6);
+        bctx.beginPath();
+        bctx.moveTo(0, -152);
+        bctx.lineTo(0, -175);
+        bctx.stroke();
+      }
+      bctx.restore();
+
+      // Distant stars / petals
+      for (let i = 0; i < 42; i++) {
+        const sx = (Math.sin(i * 78.2) * 0.5 + 0.5) * CW;
+        const sy = (Math.cos(i * 45.7) * 0.5 + 0.5) * CH * 0.8;
+        const sr = (i % 4) + 1.5;
+        bctx.fillStyle = 'rgba(255,255,255,0.75)';
+        bctx.beginPath(); bctx.arc(sx, sy, sr, 0, Math.PI * 2); bctx.fill();
+      }
+
+      // --- Layer 2: Character (Transparent PNG) ---
+      const layerMid = makeCanvas();
+      const mctx = layerMid.getContext('2d');
+
+      // Cape / Hair flowing silhouette
+      mctx.save();
+      const capeG = mctx.createLinearGradient(CW/2, 240, CW/2, 740);
+      capeG.addColorStop(0, isPaladin ? '#1d4ed8' : '#9d174d');
+      capeG.addColorStop(1, isPaladin ? '#0f172a' : '#31102f');
+      mctx.fillStyle = capeG;
+      mctx.beginPath();
+      mctx.moveTo(220, 290);
+      mctx.quadraticCurveTo(100, 480, 130, 740);
+      mctx.lineTo(470, 740);
+      mctx.quadraticCurveTo(500, 480, 380, 290);
+      mctx.closePath();
+      mctx.fill();
+
+      // Shoulders & Armor / Robe
+      const bodyG = mctx.createLinearGradient(200, 310, 400, 620);
+      bodyG.addColorStop(0, isPaladin ? '#f8fafc' : '#fdf2f8');
+      bodyG.addColorStop(0.5, isPaladin ? '#94a3b8' : '#f472b6');
+      bodyG.addColorStop(1, isPaladin ? '#334155' : '#701a75');
+      mctx.fillStyle = bodyG;
+      mctx.beginPath();
+      mctx.moveTo(240, 340);
+      mctx.lineTo(175, 420);
+      mctx.lineTo(205, 680);
+      mctx.lineTo(395, 680);
+      mctx.lineTo(425, 420);
+      mctx.lineTo(360, 340);
+      mctx.closePath();
+      mctx.fill();
+
+      // Gold trim chest emblem
+      mctx.fillStyle = accent;
+      mctx.beginPath();
+      mctx.moveTo(300, 380);
+      mctx.lineTo(335, 430);
+      mctx.lineTo(300, 495);
+      mctx.lineTo(265, 430);
+      mctx.closePath();
+      mctx.fill();
+      mctx.strokeStyle = '#ffffff';
+      mctx.lineWidth = 3;
+      mctx.stroke();
+
+      // Head & Face
+      mctx.fillStyle = '#ffedd5';
+      mctx.beginPath();
+      mctx.ellipse(300, 255, 58, 68, 0, 0, Math.PI * 2);
+      mctx.fill();
+
+      // Anime Hair
+      mctx.fillStyle = isPaladin ? '#fef08a' : '#fbcfe8';
+      mctx.beginPath();
+      mctx.moveTo(232, 265);
+      mctx.quadraticCurveTo(220, 165, 300, 160);
+      mctx.quadraticCurveTo(380, 165, 368, 265);
+      mctx.lineTo(385, 345);
+      mctx.lineTo(352, 310);
+      mctx.lineTo(335, 210);
+      mctx.lineTo(300, 232);
+      mctx.lineTo(265, 210);
+      mctx.lineTo(248, 310);
+      mctx.lineTo(215, 345);
+      mctx.closePath();
+      mctx.fill();
+
+      // Eyes
+      mctx.fillStyle = isPaladin ? '#1d4ed8' : '#be185d';
+      mctx.beginPath(); mctx.ellipse(276, 262, 8, 12, 0, 0, Math.PI * 2); mctx.fill();
+      mctx.beginPath(); mctx.ellipse(324, 262, 8, 12, 0, 0, Math.PI * 2); mctx.fill();
+      mctx.fillStyle = '#ffffff';
+      mctx.beginPath(); mctx.arc(273, 258, 3, 0, Math.PI * 2); mctx.fill();
+      mctx.beginPath(); mctx.arc(321, 258, 3, 0, Math.PI * 2); mctx.fill();
+
+      // Crown / Hairpin
+      mctx.fillStyle = accent;
+      mctx.beginPath();
+      mctx.moveTo(255, 190); mctx.lineTo(275, 145); mctx.lineTo(300, 175);
+      mctx.lineTo(325, 145); mctx.lineTo(345, 190); mctx.closePath();
+      mctx.fill();
+      mctx.restore();
+
+      // --- Layer 3: Foreground Weapon & Frame Effects (Transparent PNG) ---
+      const layerFg = makeCanvas();
+      const fctx = layerFg.getContext('2d');
+
+      // Diagonal glowing sword or magic staff
+      fctx.save();
+      fctx.translate(455, 380);
+      fctx.rotate(isPaladin ? -0.32 : 0.28);
+      if (isPaladin) {
+        const bladeG = fctx.createLinearGradient(-15, -240, 15, 0);
+        bladeG.addColorStop(0, '#ffffff');
+        bladeG.addColorStop(0.5, '#38bdf8');
+        bladeG.addColorStop(1, '#e0f2fe');
+        fctx.fillStyle = bladeG;
+        fctx.beginPath();
+        fctx.moveTo(0, -250); fctx.lineTo(18, -190); fctx.lineTo(14, 40);
+        fctx.lineTo(-14, 40); fctx.lineTo(-18, -190); fctx.closePath();
+        fctx.fill();
+        fctx.fillStyle = accent;
+        fctx.fillRect(-46, 35, 92, 16);
+        fctx.fillRect(-9, 50, 18, 70);
+      } else {
+        fctx.fillStyle = '#fef3c7';
+        fctx.fillRect(-6, -180, 12, 340);
+        fctx.fillStyle = '#f472b6';
+        fctx.beginPath(); fctx.arc(0, -200, 32, 0, Math.PI * 2); fctx.fill();
+        fctx.strokeStyle = '#ffffff';
+        fctx.lineWidth = 4;
+        fctx.stroke();
+      }
+      fctx.restore();
+
+      // Floating Sparkles / Petals
+      fctx.fillStyle = isPaladin ? 'rgba(255,255,255,0.9)' : 'rgba(253,164,175,0.9)';
+      for (let i = 0; i < 16; i++) {
+        const px = (Math.cos(i * 19.3) * 0.42 + 0.5) * CW;
+        const py = (Math.sin(i * 27.1) * 0.38 + 0.48) * CH;
+        fctx.beginPath();
+        fctx.ellipse(px, py, 6, 12, i * 0.6, 0, Math.PI * 2);
+        fctx.fill();
+      }
+
+      // Ornate Card Border Frame
+      fctx.strokeStyle = isPaladin ? '#fde047' : '#f9a8d4';
+      fctx.lineWidth = 18;
+      fctx.strokeRect(16, 16, CW - 32, CH - 32);
+      fctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      fctx.lineWidth = 3;
+      fctx.strokeRect(28, 28, CW - 56, CH - 56);
+
+      // Card Nameplate
+      fctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      fctx.beginPath();
+      fctx.roundRect(44, CH - 148, CW - 88, 98, 16);
+      fctx.fill();
+      fctx.strokeStyle = accent;
+      fctx.lineWidth = 2;
+      fctx.stroke();
+
+      fctx.fillStyle = '#ffffff';
+      fctx.font = 'bold 38px "Noto Sans TC", sans-serif';
+      fctx.textAlign = 'center';
+      fctx.fillText(titleText, CW / 2, CH - 98);
+      fctx.fillStyle = accent;
+      fctx.font = '600 17px "Inter", sans-serif';
+      fctx.fillText(subText, CW / 2, CH - 68);
+
+      // --- Combined Main Card (Card A) ---
+      const main = makeCanvas();
+      const ctx = main.getContext('2d');
+      ctx.drawImage(layerBg, 0, 0);
+      ctx.drawImage(layerMid, 0, 0);
+      ctx.drawImage(layerFg, 0, 0);
+
+      // --- Lenticular Card B (Alternate Form / Night Awakening) ---
+      const cardB = makeCanvas();
+      const ctxB = cardB.getContext('2d');
+      ctxB.filter = isPaladin ? 'hue-rotate(155deg) saturate(1.35) contrast(1.08)' : 'hue-rotate(-140deg) saturate(1.4) brightness(0.95)';
+      ctxB.drawImage(main, 0, 0);
+      ctxB.filter = 'none';
+      ctxB.fillStyle = 'rgba(255,255,255,0.9)';
+      ctxB.font = 'bold 20px "Inter", sans-serif';
+      ctxB.textAlign = 'right';
+      ctxB.fillText('AWAKENED B', CW - 48, 66);
+
+      // --- RGB Foil Channel Mask (R=intensity, G=4-band X-tilt, B=Y-tilt noise) ---
+      const foilMask = makeCanvas();
+      const fmCtx = foilMask.getContext('2d');
+      const fmData = fmCtx.createImageData(CW, CH);
+      for (let y = 0; y < CH; y++) {
+        for (let x = 0; x < CW; x++) {
+          const i = (y * CW + x) * 4;
+          const border = (x < 40 || x > CW - 40 || y < 40 || y > CH - 40) ? 255 : 0;
+          const centerDist = Math.hypot(x - CW/2, y - CH*0.42);
+          const rVal = Math.max(border, centerDist < 240 ? 220 : 120);
+          // 4-band X gradient for G channel
+          const band = Math.floor((x / CW) * 4) / 3;
+          const gVal = Math.floor(band * 255);
+          // Pseudo-random sparkle noise for B channel
+          const n = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
+          const bVal = Math.floor(n * 255);
+          fmData.data[i] = rVal;
+          fmData.data[i+1] = gVal;
+          fmData.data[i+2] = bVal;
+          fmData.data[i+3] = 255;
+        }
+      }
+      fmCtx.putImageData(fmData, 0, 0);
+
+      // --- Grayscale Depth Map (Bright = Near, Dark = Far) ---
+      const depth = makeCanvas();
+      const dCtx = depth.getContext('2d');
+      dCtx.fillStyle = '#262626';
+      dCtx.fillRect(0, 0, CW, CH);
+      // Character mid-depth
+      const dg = dCtx.createRadialGradient(CW/2, CH*0.45, 40, CW/2, CH*0.45, 220);
+      dg.addColorStop(0, '#c8c8c8');
+      dg.addColorStop(1, '#3a3a3a');
+      dCtx.fillStyle = dg;
+      dCtx.fillRect(0, 0, CW, CH);
+      // Foreground weapon & border near
+      dCtx.strokeStyle = '#ffffff';
+      dCtx.lineWidth = 28;
+      dCtx.strokeRect(16, 16, CW - 32, CH - 32);
+      dCtx.fillStyle = '#f0f0f0';
+      dCtx.fillRect(44, CH - 148, CW - 88, 98);
+
+      // --- Normal Map (Tangent space purple/blue) ---
+      const normal = makeCanvas();
+      const nCtx = normal.getContext('2d');
+      nCtx.fillStyle = 'rgb(128,128,255)';
+      nCtx.fillRect(0, 0, CW, CH);
+      // Frame bevel normals
+      nCtx.fillStyle = 'rgb(220,128,220)'; nCtx.fillRect(0, 0, 28, CH);
+      nCtx.fillStyle = 'rgb(36,128,220)';  nCtx.fillRect(CW-28, 0, 28, CH);
+      nCtx.fillStyle = 'rgb(128,220,220)'; nCtx.fillRect(0, 0, CW, 28);
+      nCtx.fillStyle = 'rgb(128,36,220)';  nCtx.fillRect(0, CH-28, CW, 28);
+      // Magic circle engraved grooves
+      nCtx.save();
+      nCtx.translate(CW/2, CH*0.38);
+      nCtx.strokeStyle = 'rgb(190,190,240)';
+      nCtx.lineWidth = 6;
+      nCtx.beginPath(); nCtx.arc(0, 0, 175, 0, Math.PI*2); nCtx.stroke();
+      nCtx.strokeStyle = 'rgb(70,70,240)';
+      nCtx.beginPath(); nCtx.arc(0, 0, 152, 0, Math.PI*2); nCtx.stroke();
+      nCtx.restore();
+      // Nameplate bevel
+      nCtx.strokeStyle = 'rgb(180,220,240)';
+      nCtx.lineWidth = 8;
+      nCtx.strokeRect(44, CH-148, CW-88, 98);
+
+      // --- Animated RGB Mask (R=weapon glow, G=bg pulse, B=hair/cape sway) ---
+      const animMask = makeCanvas();
+      const aCtx = animMask.getContext('2d');
+      aCtx.fillStyle = '#000000';
+      aCtx.fillRect(0, 0, CW, CH);
+      // G: Magic circle pulse
+      aCtx.strokeStyle = 'rgb(0,255,0)';
+      aCtx.lineWidth = 40;
+      aCtx.beginPath(); aCtx.arc(CW/2, CH*0.38, 165, 0, Math.PI*2); aCtx.stroke();
+      // B: Hair / cape sway
+      aCtx.fillStyle = 'rgb(0,0,255)';
+      aCtx.beginPath();
+      aCtx.ellipse(CW/2, 260, 110, 120, 0, 0, Math.PI*2);
+      aCtx.fill();
+      // R: Weapon / sparkle sweep
+      aCtx.save();
+      aCtx.translate(455, 380);
+      aCtx.rotate(isPaladin ? -0.32 : 0.28);
+      aCtx.fillStyle = 'rgb(255,0,0)';
+      aCtx.fillRect(-35, -260, 70, 340);
+      aCtx.restore();
+
+      return { main, foilMask, depth, normal, animMask, cardB, layerBg, layerMid, layerFg };
+    }
+
+    /* =========================================================================
+       3. WebGL Shader Engine
+    ========================================================================= */
+    const canvas = document.getElementById('glCanvas');
+    const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: true });
+    let program, textures = {}, uniforms = {};
+
+    const VS_SRC = `
+      attribute vec2 aPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = aPos * 0.5 + 0.5;
+        vUv.y = 1.0 - vUv.y;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
+
+    const FS_SRC = `
+      precision mediump float;
+      varying vec2 vUv;
+
+      uniform sampler2D uMain, uFoilMask, uDepth, uNormal, uAnimMask, uCardB;
+      uniform sampler2D uLayerBg, uLayerMid, uLayerFg;
+
+      uniform vec2 uTilt;
+      uniform float uTime;
+
+      uniform float uFoilOn, uFoilIntensity, uFoilSharpness;
+      uniform int uFoilRamp;
+
+      uniform float uEmbossOn, uEmbossStrength, uLightAngle, uEmbossOnly;
+
+      uniform float uAnimOn, uAnimAmp, uAnimSpeed, uAnimGlow;
+
+      uniform float uDepthOn, uDepthStrength, uDepthFocus;
+
+      uniform float uLayersOn, uLayerSpacing, uFgRotate;
+      uniform int uLayerAnchor;
+
+      uniform float uLentOn, uLentStripes, uLentSharp, uLentSens;
+
+      vec3 rampColor(float t, int mode) {
+        t = fract(t);
+        if (mode == 0) {
+          // Rainbow
+          return 0.55 + 0.45 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+        } else if (mode == 1) {
+          // Cyber Pink / Cyan
+          return mix(vec3(0.95, 0.25, 0.72), vec3(0.18, 0.88, 0.98), abs(t * 2.0 - 1.0));
+        } else if (mode == 2) {
+          // Gold / Silver
+          return mix(vec3(0.88, 0.90, 0.95), vec3(0.98, 0.80, 0.22), smoothstep(0.2, 0.8, abs(t * 2.0 - 1.0)));
+        } else {
+          // Emerald Aurora
+          return mix(vec3(0.08, 0.82, 0.62), vec3(0.25, 0.52, 0.98), abs(t * 2.0 - 1.0));
+        }
+      }
+
+      vec2 rot2d(vec2 p, float a) {
+        float c = cos(a), s = sin(a);
+        return vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+      }
+
+      void main() {
+        vec2 uv = vUv;
+        vec3 animM = texture2D(uAnimMask, uv).rgb;
+
+        // ③ Animated UV sway (hair/cloth driven by B channel)
+        if (uAnimOn > 0.5) {
+          float sway = sin(uTime * uAnimSpeed + uv.y * 8.0) * uAnimAmp * animM.b;
+          uv.x += sway;
+          uv.y += cos(uTime * uAnimSpeed * 0.8 + uv.x * 6.0) * uAnimAmp * 0.35 * animM.b;
+        }
+
+        // ④ Depth Map Parallax
+        vec2 pUv = uv;
+        if (uDepthOn > 0.5) {
+          float d = texture2D(uDepth, uv).r - uDepthFocus;
+          pUv = clamp(uv - uTilt * d * uDepthStrength, 0.002, 0.998);
+        }
+
+        // Base color (either single card or ⑤ Multi-Layer Parallax)
+        vec4 col;
+        if (uLayersOn > 0.5) {
+          float bgOff = (uLayerAnchor == 0) ? 0.0 : (uLayerAnchor == 1 ? -1.0 : -2.0);
+          float midOff = (uLayerAnchor == 1) ? 0.0 : (uLayerAnchor == 0 ? 1.0 : -1.0);
+          float fgOff = (uLayerAnchor == 2) ? 0.0 : (uLayerAnchor == 1 ? 1.0 : 2.0);
+
+          vec2 uvBg = clamp(pUv - uTilt * uLayerSpacing * bgOff, 0.002, 0.998);
+          vec2 uvMid = clamp(pUv - uTilt * uLayerSpacing * midOff, 0.002, 0.998);
+          vec2 uvFg = pUv - uTilt * uLayerSpacing * fgOff;
+          if (uFgRotate > 0.5) {
+            uvFg = rot2d(uvFg - 0.5, uTilt.x * 0.06) + 0.5;
+          }
+          uvFg = clamp(uvFg, 0.002, 0.998);
+
+          vec4 cBg = texture2D(uLayerBg, uvBg);
+          vec4 cMid = texture2D(uLayerMid, uvMid);
+          vec4 cFg = texture2D(uLayerFg, uvFg);
+
+          vec3 comp = mix(cBg.rgb, cMid.rgb, cMid.a);
+          comp = mix(comp, cFg.rgb, cFg.a);
+          col = vec4(comp, 1.0);
+        } else {
+          col = texture2D(uMain, pUv);
+        }
+
+        // ⑥ Lenticular Switch (Striped wipe between Card A & B)
+        if (uLentOn > 0.5) {
+          vec4 colB = texture2D(uCardB, pUv);
+          float progress = clamp((uTilt.x * uLentSens) * 0.5 + 0.5, 0.0, 1.0);
+          float stripe = fract((vUv.x + vUv.y * 0.08) * uLentStripes);
+          float edge = smoothstep(progress - uLentSharp, progress + uLentSharp, stripe);
+          col.rgb = mix(colB.rgb, col.rgb, edge);
+        }
+
+        // ③ Animated Glow & Light Sweep (R=weapon, G=background pulse)
+        if (uAnimOn > 0.5) {
+          float sweep = smoothstep(0.0, 0.35, 1.0 - abs(fract(uv.y * 0.8 - uTime * 0.45) - 0.5) * 4.0);
+          col.rgb += animM.r * sweep * vec3(1.0, 0.92, 0.65) * uAnimGlow;
+          float pulse = (sin(uTime * uAnimSpeed * 1.4) * 0.5 + 0.5);
+          col.rgb += animM.g * pulse * vec3(0.45, 0.82, 1.0) * 0.35 * uAnimGlow;
+        }
+
+        // ① Holographic Foil (R=mask, G=4-band X-tilt, B=Y-tilt noise)
+        if (uFoilOn > 0.5 && !(uEmbossOn > 0.5 && uEmbossOnly > 0.5)) {
+          vec3 fm = texture2D(uFoilMask, pUv).rgb;
+          float gx = 1.0 - abs(fm.g - (uTilt.x * 0.5 + 0.5));
+          float by = 1.0 - abs(fm.b - (uTilt.y * 0.5 + 0.5));
+          float spec = pow(clamp(gx * 0.72 + by * 0.28, 0.0, 1.0), uFoilSharpness);
+          float rainbowShift = (pUv.x + pUv.y) * 0.7 + uTilt.x * 1.4 + uTilt.y * 0.9;
+          vec3 foilCol = rampColor(rainbowShift, uFoilRamp);
+          col.rgb += foilCol * fm.r * spec * uFoilIntensity;
+        }
+
+        // ② Emboss / Normal Map Lighting
+        if (uEmbossOn > 0.5) {
+          vec3 n = texture2D(uNormal, pUv).rgb * 2.0 - 1.0;
+          n.xy *= uEmbossStrength;
+          n = normalize(n);
+          float rad = uLightAngle * 3.1415926 / 180.0;
+          vec3 lightDir = normalize(vec3(cos(rad) + uTilt.x * 1.8, sin(rad) + uTilt.y * 1.8, 0.95));
+          float diff = clamp(dot(n, lightDir), 0.0, 1.0);
+          float specL = pow(max(dot(reflect(-lightDir, n), vec3(0.0, 0.0, 1.0)), 0.0), 18.0);
+          if (uEmbossOnly > 0.5) {
+            col.rgb = vec3(diff * 0.82 + specL * 0.45);
+          } else {
+            col.rgb = col.rgb * (0.68 + diff * 0.52) + vec3(1.0) * specL * 0.42;
+          }
+        }
+
+        // Subtle glass sheen following tilt
+        float sheen = pow(max(0.0, 1.0 - distance(vUv, vec2(0.5 + uTilt.x * 0.45, 0.45 + uTilt.y * 0.45)) * 1.25), 2.5);
+        col.rgb += sheen * 0.10;
+
+        gl_FragColor = vec4(col.rgb, 1.0);
+      }
+    `;
+
+    function compileShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(s));
+      }
+      return s;
+    }
+
+    function initWebGL() {
+      const vs = compileShader(gl.VERTEX_SHADER, VS_SRC);
+      const fs = compileShader(gl.FRAGMENT_SHADER, FS_SRC);
+      program = gl.createProgram();
+      gl.attachShader(program, vs);
+      gl.attachShader(program, fs);
+      gl.linkProgram(program);
+      gl.useProgram(program);
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+      const aPos = gl.getAttribLocation(program, 'aPos');
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+      const texNames = ['main', 'foilMask', 'depth', 'normal', 'animMask', 'cardB', 'layerBg', 'layerMid', 'layerFg'];
+      texNames.forEach((name, idx) => {
+        const tex = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + idx);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        textures[name] = { tex, unit: idx };
+      });
+
+      const uMap = {
+        uMain: 'main', uFoilMask: 'foilMask', uDepth: 'depth',
+        uNormal: 'normal', uAnimMask: 'animMask', uCardB: 'cardB',
+        uLayerBg: 'layerBg', uLayerMid: 'layerMid', uLayerFg: 'layerFg'
+      };
+      for (const [uName, tName] of Object.entries(uMap)) {
+        gl.uniform1i(gl.getUniformLocation(program, uName), textures[tName].unit);
+      }
+
+      const scalarNames = [
+        'uTilt','uTime',
+        'uFoilOn','uFoilRamp','uFoilIntensity','uFoilSharpness',
+        'uEmbossOn','uEmbossStrength','uLightAngle','uEmbossOnly',
+        'uAnimOn','uAnimAmp','uAnimSpeed','uAnimGlow',
+        'uDepthOn','uDepthStrength','uDepthFocus',
+        'uLayersOn','uLayerSpacing','uLayerAnchor','uFgRotate',
+        'uLentOn','uLentStripes','uLentSharp','uLentSens'
+      ];
+      scalarNames.forEach(n => uniforms[n] = gl.getUniformLocation(program, n));
+    }
+
+    function uploadTextureSource(name, source) {
+      const slot = textures[name];
+      if (!slot) return;
+      gl.activeTexture(gl.TEXTURE0 + slot.unit);
+      gl.bindTexture(gl.TEXTURE_2D, slot.tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      textureCanvases[name] = source;
+      refreshInspector();
+    }
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(rect.width * dpr));
+      const h = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+
+    /* =========================================================================
+       4. Built-in Deck & File Upload Handlers
+    ========================================================================= */
+    function loadBuiltInDeck(idx) {
+      document.getElementById('btnDeck0').className = idx === 0
+        ? 'px-2.5 py-1 text-xs font-medium rounded-md transition bg-white text-blue-700 shadow-sm'
+        : 'px-2.5 py-1 text-xs font-medium rounded-md transition text-slate-600 hover:text-slate-900';
+      document.getElementById('btnDeck1').className = idx === 1
+        ? 'px-2.5 py-1 text-xs font-medium rounded-md transition bg-white text-blue-700 shadow-sm'
+        : 'px-2.5 py-1 text-xs font-medium rounded-md transition text-slate-600 hover:text-slate-900';
+
+      const deck = generateCardDeck(idx);
+      for (const [key, src] of Object.entries(deck)) {
+        uploadTextureSource(key, src);
+      }
+      showToast(idx === 0 ? '已載入範例：星穹聖騎士' : '已載入範例：緋櫻魔導士');
+    }
+
+    function handleTextureUpload(e, targetKey) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      loadImageFileIntoSlot(file, targetKey);
+      e.target.value = '';
+    }
+
+    function loadImageFileIntoSlot(file, targetKey) {
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          uploadTextureSource(targetKey, img);
+          showToast(`已成功替換貼圖：${targetKey}`);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Drag & Drop support on the whole stage
+    const stageDrop = document.getElementById('stageDropzone');
+    ['dragenter','dragover'].forEach(evt => {
+      stageDrop.addEventListener(evt, e => {
+        e.preventDefault();
+        stageDrop.classList.add('drop-active');
+      });
+    });
+    ['dragleave','drop'].forEach(evt => {
+      stageDrop.addEventListener(evt, e => {
+        e.preventDefault();
+        stageDrop.classList.remove('drop-active');
+      });
+    });
+    stageDrop.addEventListener('drop', e => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file && file.type.startsWith('image/')) {
+        loadImageFileIntoSlot(file, 'main');
+      }
+    });
+
+    /* =========================================================================
+       5. UI Sync & Presets
+    ========================================================================= */
+    function syncStateFromUI() {
+      state.foilOn = document.getElementById('chkFoil').checked;
+      state.foilRamp = parseInt(document.getElementById('foilRamp').value, 10);
+      state.foilIntensity = parseFloat(document.getElementById('foilIntensity').value);
+      state.foilSharpness = parseFloat(document.getElementById('foilSharpness').value);
+
+      state.embossOn = document.getElementById('chkEmboss').checked;
+      state.embossStrength = parseFloat(document.getElementById('embossStrength').value);
+      state.lightAngle = parseFloat(document.getElementById('lightAngle').value);
+      state.embossOnly = document.getElementById('chkEmbossOnly').checked;
+
+      state.animOn = document.getElementById('chkAnim').checked;
+      state.animAmp = parseFloat(document.getElementById('animAmp').value);
+      state.animSpeed = parseFloat(document.getElementById('animSpeed').value);
+      state.animGlow = parseFloat(document.getElementById('animGlow').value);
+
+      state.depthOn = document.getElementById('chkDepth').checked;
+      state.depthStrength = parseFloat(document.getElementById('depthStrength').value);
+      state.depthFocus = parseFloat(document.getElementById('depthFocus').value);
+
+      state.layersOn = document.getElementById('chkLayers').checked;
+      state.layerSpacing = parseFloat(document.getElementById('layerSpacing').value);
+      state.layerAnchor = parseInt(document.getElementById('layerAnchor').value, 10);
+      state.fgRotate = document.getElementById('chkFgRotate').checked;
+
+      state.lenticularOn = document.getElementById('chkLenticular').checked;
+      state.lentStripes = parseFloat(document.getElementById('lentStripes').value);
+      state.lentSharp = parseFloat(document.getElementById('lentSharp').value);
+      state.lentSens = parseFloat(document.getElementById('lentSens').value);
+
+      // Update numeric badges
+      document.getElementById('valFoilIntensity').textContent = state.foilIntensity.toFixed(2);
+      document.getElementById('valFoilSharpness').textContent = state.foilSharpness.toFixed(1);
+      document.getElementById('valEmbossStrength').textContent = state.embossStrength.toFixed(2);
+      document.getElementById('valLightAngle').textContent = state.lightAngle + '°';
+      document.getElementById('valAnimAmp').textContent = state.animAmp.toFixed(3);
+      document.getElementById('valAnimSpeed').textContent = state.animSpeed.toFixed(1);
+      document.getElementById('valAnimGlow').textContent = state.animGlow.toFixed(2);
+      document.getElementById('valDepthStrength').textContent = state.depthStrength.toFixed(3);
+      document.getElementById('valDepthFocus').textContent = state.depthFocus.toFixed(2);
+      document.getElementById('valLayerSpacing').textContent = state.layerSpacing.toFixed(3);
+      document.getElementById('valLentStripes').textContent = state.lentStripes;
+      document.getElementById('valLentSharp').textContent = state.lentSharp.toFixed(2);
+      document.getElementById('valLentSens').textContent = state.lentSens.toFixed(1);
+
+      const active = [state.foilOn, state.embossOn, state.animOn, state.depthOn, state.layersOn, state.lenticularOn].filter(Boolean).length;
+      document.getElementById('activeCountBadge').textContent = `${active} / 6 啟用`;
+    }
+
+    function applyPreset(name) {
+      const setChk = (id, v) => { document.getElementById(id).checked = v; };
+      setChk('chkFoil', false); setChk('chkEmboss', false); setChk('chkAnim', false);
+      setChk('chkDepth', false); setChk('chkLayers', false); setChk('chkLenticular', false);
+      setChk('chkEmbossOnly', false);
+
+      if (name === 'foil') setChk('chkFoil', true);
+      if (name === 'emboss') setChk('chkEmboss', true);
+      if (name === 'anim') setChk('chkAnim', true);
+      if (name === 'depth') setChk('chkDepth', true);
+      if (name === 'layers') setChk('chkLayers', true);
+      if (name === 'lenticular') setChk('chkLenticular', true);
+      if (name === 'all') {
+        setChk('chkFoil', true); setChk('chkEmboss', true); setChk('chkAnim', true);
+        setChk('chkDepth', true); setChk('chkLayers', true); setChk('chkLenticular', true);
+      }
+      syncStateFromUI();
+      showToast('已套用預設效果組合');
+    }
+
+    function setMotionMode(m) {
+      state.motionMode = m;
+      document.getElementById('modeFollow').className = m === 'follow'
+        ? 'px-2.5 py-1 rounded-lg text-xs font-medium bg-blue-600 text-white transition'
+        : 'px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition';
+      document.getElementById('modeAuto').className = m === 'auto'
+        ? 'px-2.5 py-1 rounded-lg text-xs font-medium bg-blue-600 text-white transition'
+        : 'px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition';
+    }
+
+    function resetCardAngle() {
+      state.targetTiltX = 0; state.targetTiltY = 0;
+      setMotionMode('follow');
+    }
+
+    function toggleInspector() {
+      const el = document.getElementById('textureInspector');
+      el.classList.toggle('hidden');
+      if (!el.classList.contains('hidden')) refreshInspector();
+    }
+
+    function refreshInspector() {
+      const grid = document.getElementById('inspectorGrid');
+      const items = [
+        ['main', '主卡圖'], ['foilMask', '閃膜 RGB'], ['normal', '法線圖'],
+        ['animMask', '動態遮罩'], ['depth', '深度圖'], ['cardB', '光柵圖 B']
+      ];
+      grid.innerHTML = '';
+      for (const [k, label] of items) {
+        const src = textureCanvases[k];
+        const card = document.createElement('div');
+        card.className = 'flex flex-col items-center gap-1';
+        const thumb = document.createElement('canvas');
+        thumb.width = 90; thumb.height = 126;
+        thumb.className = 'w-full rounded-lg border border-slate-200 bg-slate-100';
+        if (src) thumb.getContext('2d').drawImage(src, 0, 0, 90, 126);
+        const cap = document.createElement('span');
+        cap.className = 'text-[10px] font-medium text-slate-600';
+        cap.textContent = label;
+        card.appendChild(thumb);
+        card.appendChild(cap);
+        grid.appendChild(card);
+      }
+    }
+
+    function openAuxiliaryModal() {
+      document.getElementById('auxModal').classList.remove('hidden');
+      document.getElementById('auxModal').classList.add('flex');
+    }
+    function closeAuxiliaryModal() {
+      document.getElementById('auxModal').classList.add('hidden');
+      document.getElementById('auxModal').classList.remove('flex');
+    }
+
+    function exportCardPNG() {
+      const link = document.createElement('a');
+      link.download = `3d-card-lab-${Date.now()}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('已匯出卡面截圖 PNG');
+    }
+
+    /* =========================================================================
+       6. Pointer Interaction & Spring-Damped Animation Loop
+    ========================================================================= */
+    const cardShell = document.getElementById('cardShell');
+    function updatePointer(clientX, clientY) {
+      if (state.motionMode !== 'follow') return;
+      const rect = stageDrop.getBoundingClientRect();
+      const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = ((clientY - rect.top) / rect.height) * 2 - 1;
+      state.targetTiltX = Math.max(-1, Math.min(1, nx * 1.15));
+      state.targetTiltY = Math.max(-1, Math.min(1, ny * 1.15));
+    }
+
+    stageDrop.addEventListener('mousemove', e => updatePointer(e.clientX, e.clientY));
+    stageDrop.addEventListener('mouseleave', () => {
+      if (state.motionMode === 'follow') { state.targetTiltX = 0; state.targetTiltY = 0; }
+    });
+    stageDrop.addEventListener('touchmove', e => {
+      if (e.touches[0]) updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    stageDrop.addEventListener('touchend', () => {
+      if (state.motionMode === 'follow') { state.targetTiltX = 0; state.targetTiltY = 0; }
+    });
+
+    let lastTime = performance.now();
+    function renderLoop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      state.time += dt;
+
+      if (state.motionMode === 'auto') {
+        state.targetTiltX = Math.sin(state.time * 1.15) * 0.72;
+        state.targetTiltY = Math.cos(state.time * 0.8) * 0.42;
+      }
+
+      // Spring-damper physics for buttery smooth rotation
+      const stiffness = 120, damping = 16;
+      state.velX += ((state.targetTiltX - state.tiltX) * stiffness - state.velX * damping) * dt;
+      state.velY += ((state.targetTiltY - state.tiltY) * stiffness - state.velY * damping) * dt;
+      state.tiltX += state.velX * dt;
+      state.tiltY += state.velY * dt;
+
+      const degY = state.tiltX * 22;
+      const degX = -state.tiltY * 18;
+      cardShell.style.transform = `rotateX(${degX.toFixed(2)}deg) rotateY(${degY.toFixed(2)}deg)`;
+
+      document.getElementById('readTiltX').textContent = `${degY.toFixed(1)}°`;
+      document.getElementById('readTiltY').textContent = `${degX.toFixed(1)}°`;
+
+      // WebGL render
+      resizeCanvas();
+      gl.uniform2f(uniforms.uTilt, state.tiltX, state.tiltY);
+      gl.uniform1f(uniforms.uTime, state.time);
+
+      gl.uniform1f(uniforms.uFoilOn, state.foilOn ? 1 : 0);
+      gl.uniform1i(uniforms.uFoilRamp, state.foilRamp);
+      gl.uniform1f(uniforms.uFoilIntensity, state.foilIntensity);
+      gl.uniform1f(uniforms.uFoilSharpness, state.foilSharpness);
+
+      gl.uniform1f(uniforms.uEmbossOn, state.embossOn ? 1 : 0);
+      gl.uniform1f(uniforms.uEmbossStrength, state.embossStrength);
+      gl.uniform1f(uniforms.uLightAngle, state.lightAngle);
+      gl.uniform1f(uniforms.uEmbossOnly, state.embossOnly ? 1 : 0);
+
+      gl.uniform1f(uniforms.uAnimOn, state.animOn ? 1 : 0);
+      gl.uniform1f(uniforms.uAnimAmp, state.animAmp);
+      gl.uniform1f(uniforms.uAnimSpeed, state.animSpeed);
+      gl.uniform1f(uniforms.uAnimGlow, state.animGlow);
+
+      gl.uniform1f(uniforms.uDepthOn, state.depthOn ? 1 : 0);
+      gl.uniform1f(uniforms.uDepthStrength, state.depthStrength);
+      gl.uniform1f(uniforms.uDepthFocus, state.depthFocus);
+
+      gl.uniform1f(uniforms.uLayersOn, state.layersOn ? 1 : 0);
+      gl.uniform1f(uniforms.uLayerSpacing, state.layerSpacing);
+      gl.uniform1i(uniforms.uLayerAnchor, state.layerAnchor);
+      gl.uniform1f(uniforms.uFgRotate, state.fgRotate ? 1 : 0);
+
+      gl.uniform1f(uniforms.uLentOn, state.lenticularOn ? 1 : 0);
+      gl.uniform1f(uniforms.uLentStripes, state.lentStripes);
+      gl.uniform1f(uniforms.uLentSharp, state.lentSharp);
+      gl.uniform1f(uniforms.uLentSens, state.lentSens);
+
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      requestAnimationFrame(renderLoop);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    window.onload = () => {
+      initWebGL();
+      loadBuiltInDeck(0);
+      applyPreset('foil');
+      requestAnimationFrame(renderLoop);
+    };
+  </script>
+</body>
+</html>

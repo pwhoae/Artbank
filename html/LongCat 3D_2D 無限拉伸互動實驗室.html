@@ -1,0 +1,2217 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LongCat 3D/2D 無限拉伸互動實驗室</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <!-- Three.js & Loaders -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    :root {
+      --bg-studio: #f8fafc;
+      --grid-line: rgba(148, 163, 184, 0.22);
+      --grid-major: rgba(100, 116, 139, 0.18);
+    }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: var(--bg-studio);
+      color: #0f172a;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+    }
+    /* 微網格工作室背景 */
+    .studio-grid {
+      background-color: #f8fafc;
+      background-image:
+        linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px),
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+      background-position: center center;
+    }
+    /* 自訂滑桿樣式 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #e2e8f0;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f59e0b;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+      margin-top: -5px;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #d97706;
+    }
+    /* 畫面微震動動畫 */
+    @keyframes microShake {
+      0% { transform: translate(0, 0); }
+      20% { transform: translate(-4px, 3px); }
+      40% { transform: translate(4px, -3px); }
+      60% { transform: translate(-3px, -2px); }
+      80% { transform: translate(2px, 2px); }
+      100% { transform: translate(0, 0); }
+    }
+    .shake-active {
+      animation: microShake 0.28s cubic-bezier(.36,.07,.19,.97) both;
+    }
+    /* 里程碑彈出動畫 */
+    @keyframes popBadge {
+      0% { transform: translate(-50%, 16px) scale(0.85); opacity: 0; }
+      15% { transform: translate(-50%, 0) scale(1.04); opacity: 1; }
+      25% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+      85% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, -12px) scale(0.95); opacity: 0; }
+    }
+    .milestone-toast {
+      animation: popBadge 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    /* 自訂捲軸 */
+    .panel-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .panel-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="w-screen h-screen overflow-hidden relative studio-grid">
+
+  <!-- 主畫布容器 (支援震動效果) -->
+  <div id="stage-wrapper" class="w-full h-full relative">
+    <!-- 2D Canvas 舞台 -->
+    <canvas id="canvas-2d" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+    <!-- 3D WebGL 舞台 -->
+    <div id="container-3d" class="w-full h-full hidden cursor-grab active:cursor-grabbing"></div>
+  </div>
+
+  <!-- 頂部懸浮導航列 -->
+  <header class="fixed top-4 left-4 right-4 z-30 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
+    <!-- 品牌標題卡片 -->
+    <div class="pointer-events-auto flex items-center gap-3 bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-sm rounded-2xl px-4 py-2.5">
+      <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-inner font-black text-lg">
+        🐱
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-slate-900">LongCat 無限拉伸實驗室</h1>
+          <span class="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Physics Lab</span>
+        </div>
+        <p class="text-[11px] text-slate-500 hidden md:block">按住頭部拖曳即可無限延長與蛇形擺動</p>
+      </div>
+    </div>
+
+    <!-- 中央模式切換器 (2D / 3D) -->
+    <div class="pointer-events-auto bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-sm rounded-2xl p-1.5 flex items-center gap-1">
+      <button id="btn-mode-2d" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-slate-900 text-white shadow-sm flex items-center gap-1.5">
+        <span>🖼️</span>
+        <span>2D 圖像拉伸模式</span>
+      </button>
+      <button id="btn-mode-3d" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5">
+        <span>🧊</span>
+        <span>3D 模型拉伸模式</span>
+      </button>
+    </div>
+
+    <!-- 右側快捷功能鍵 (音效 / 重置 / 截圖) -->
+    <div class="pointer-events-auto flex items-center gap-2 bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-sm rounded-2xl p-1.5">
+      <button id="btn-sound" title="切換音效" class="p-2.5 rounded-xl text-slate-700 hover:bg-slate-100 transition-colors flex items-center gap-1.5 text-xs font-semibold">
+        <span id="sound-icon" class="text-base">🔊</span>
+        <span class="hidden lg:inline">音效開啟</span>
+      </button>
+      <div class="w-px h-5 bg-slate-200"></div>
+      <button id="btn-reset" title="重置長度" class="px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:bg-amber-50 hover:text-amber-700 transition-colors flex items-center gap-1">
+        <span>↺</span>
+        <span>重置長度</span>
+      </button>
+      <button id="btn-screenshot" title="截圖保存 PNG" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-all flex items-center gap-1.5">
+        <span>📸</span>
+        <span class="hidden sm:inline">截圖保存</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 即時長度計數器 (左上浮動儀表板) -->
+  <div class="fixed top-24 left-4 z-20 pointer-events-none flex flex-col gap-2">
+    <div class="bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-sm rounded-2xl px-4 py-3 min-w-[190px]">
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">當前拉伸長度</span>
+        <span id="stretch-multiplier" class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">1.0x</span>
+      </div>
+      <div class="mt-1 flex items-baseline gap-1.5">
+        <span id="length-meters" class="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 tabular-nums">0.65</span>
+        <span class="text-xs font-bold text-slate-500">公尺 (m)</span>
+      </div>
+      <div class="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+        <span>建築高度換算</span>
+        <span id="length-floors" class="font-bold text-amber-600">約 0.2 層樓</span>
+      </div>
+    </div>
+
+    <!-- 3D 操作提示小卡 (僅在 3D 模式顯示) -->
+    <div id="hint-3d-card" class="hidden bg-slate-900/85 backdrop-blur-md text-white rounded-2xl px-3.5 py-2.5 text-[11px] leading-relaxed shadow-md max-w-[230px]">
+      <div class="font-bold text-amber-400 mb-0.5">🎮 3D 互動操作指南</div>
+      <div>• <span class="font-semibold">左鍵拖曳模型</span>：無限拉長與蛇形擺動</div>
+      <div>• <span class="font-semibold">空白鍵+左鍵 / 右鍵</span>：旋轉 3D 視角</div>
+      <div>• <span class="font-semibold">滾輪</span>：縮放攝影機距離</div>
+    </div>
+  </div>
+
+  <!-- 趣味里程碑通知橫幅 -->
+  <div id="milestone-container" class="fixed top-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none"></div>
+
+  <!-- 右側浮動控制面板 -->
+  <aside id="control-panel" class="fixed right-4 top-24 bottom-4 w-[310px] sm:w-[330px] z-20 pointer-events-none flex flex-col justify-between">
+    <div class="pointer-events-auto bg-white/92 backdrop-blur-md border border-slate-200/90 shadow-lg rounded-3xl p-4 overflow-y-auto panel-scroll max-h-full flex flex-col gap-4">
+      
+      <!-- 面板標題與收合按鈕 -->
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">物理與模型參數設定</h2>
+        </div>
+        <button id="btn-toggle-panel" class="text-xs font-semibold text-slate-400 hover:text-slate-700 px-2 py-0.5 rounded-lg hover:bg-slate-100">
+          收合
+        </button>
+      </div>
+
+      <div id="panel-body" class="flex flex-col gap-4">
+        <!-- 1. 物理行為模式 -->
+        <div class="bg-slate-50/90 rounded-2xl p-3 border border-slate-200/60">
+          <label class="block text-xs font-bold text-slate-700 mb-2">放開滑鼠物理行為</label>
+          <div class="grid grid-cols-2 gap-1.5 bg-slate-200/70 p-1 rounded-xl">
+            <button id="btn-phys-hold" class="py-1.5 px-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition-all">
+              📌 定型保持長度
+            </button>
+            <button id="btn-phys-spring" class="py-1.5 px-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition-all">
+              🌀 Q彈回彈原狀
+            </button>
+          </div>
+          <div class="mt-3">
+            <div class="flex justify-between text-[11px] font-semibold text-slate-500 mb-1">
+              <span>彈簧彈性係數 (Stiffness)</span>
+              <span id="val-stiffness" class="text-slate-800 font-bold">中等</span>
+            </div>
+            <input id="slider-stiffness" type="range" min="1" max="100" value="55" class="w-full" />
+          </div>
+        </div>
+
+        <!-- 2. 2D 專屬控制區塊 -->
+        <div id="controls-2d" class="flex flex-col gap-3.5">
+          <!-- 預設角色選擇 -->
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-2">選擇 2D 預設角色</label>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button data-preset2d="longcat" class="preset-2d-btn py-2 px-2 rounded-xl border-2 border-amber-500 bg-amber-50/80 text-xs font-bold text-amber-900 flex flex-col items-center gap-1 transition-all">
+                <span class="text-lg">🐱</span>
+                <span>經典長貓</span>
+              </button>
+              <button data-preset2d="dachshund" class="preset-2d-btn py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex flex-col items-center gap-1 transition-all">
+                <span class="text-lg">🌭</span>
+                <span>臘腸狗</span>
+              </button>
+              <button data-preset2d="baguette" class="preset-2d-btn py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex flex-col items-center gap-1 transition-all">
+                <span class="text-lg">🥖</span>
+                <span>法棍麵包</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 上傳自訂 2D 圖片 -->
+          <div class="bg-slate-50/90 rounded-2xl p-3 border border-dashed border-slate-300 hover:border-amber-400 transition-colors">
+            <label for="upload-2d" class="cursor-pointer flex flex-col items-center justify-center text-center py-1">
+              <span class="text-xl mb-1">📤</span>
+              <span class="text-xs font-bold text-slate-800">上傳 2D 圖片 (PNG / JPG / WebP)</span>
+              <span class="text-[10px] text-slate-500 mt-0.5">自動支援透明背景與智慧三段切割</span>
+            </label>
+            <input id="upload-2d" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+          </div>
+
+          <!-- 頭尾裁切比例滑桿 -->
+          <div class="bg-slate-50/90 rounded-2xl p-3 border border-slate-200/60 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">頭尾裁切保護區間</span>
+              <span class="text-[10px] font-semibold text-amber-600 bg-amber-100/80 px-2 py-0.5 rounded-full">防變形切割</span>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] font-semibold text-slate-600 mb-1">
+                <span>頭部保留比例 (Top)</span>
+                <span id="val-head-2d" class="font-bold text-slate-900">28%</span>
+              </div>
+              <input id="slider-head-2d" type="range" min="10" max="45" value="28" class="w-full" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] font-semibold text-slate-600 mb-1">
+                <span>尾部保留比例 (Bottom)</span>
+                <span id="val-tail-2d" class="font-bold text-slate-900">24%</span>
+              </div>
+              <input id="slider-tail-2d" type="range" min="10" max="45" value="24" class="w-full" />
+            </div>
+          </div>
+
+          <!-- 2D 中段渲染模式與拉伸方向 -->
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">中段紋理模式</label>
+              <select id="select-tile-mode" class="w-full text-xs font-bold bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-slate-800 focus:outline-none focus:border-amber-500">
+                <option value="tile">無縫重複平鋪</option>
+                <option value="stretch">彈性延展拉伸</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">拖曳軌跡模式</label>
+              <select id="select-path-mode" class="w-full text-xs font-bold bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-slate-800 focus:outline-none focus:border-amber-500">
+                <option value="spline">自由蛇形曲線</option>
+                <option value="straight">直線軸向拉伸</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 3D 專屬控制區塊 -->
+        <div id="controls-3d" class="hidden flex-col gap-3.5">
+          <!-- 3D 預設模型 -->
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-2">3D 內建模型與材質</label>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-preset3d="whitecat" class="preset-3d-btn py-2 px-2.5 rounded-xl border-2 border-amber-500 bg-amber-50/80 text-xs font-bold text-amber-900 flex items-center justify-center gap-1.5 transition-all">
+                <span>🤍</span>
+                <span>白毛長貓 3D</span>
+              </button>
+              <button data-preset3d="calicocat" class="preset-3d-btn py-2 px-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5 transition-all">
+                <span>🧡</span>
+                <span>橘虎斑長貓</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 上傳 3D 模型 (.glb / .gltf / .obj) -->
+          <div class="bg-slate-50/90 rounded-2xl p-3 border border-dashed border-slate-300 hover:border-amber-400 transition-colors">
+            <label for="upload-3d" class="cursor-pointer flex flex-col items-center justify-center text-center py-1">
+              <span class="text-xl mb-1">🧊</span>
+              <span class="text-xs font-bold text-slate-800">上傳 3D 模型 (.GLB / .GLTF / .OBJ)</span>
+              <span class="text-[10px] text-slate-500 mt-0.5">自動計算邊界框並套用動態脊椎曲線變形</span>
+            </label>
+            <input id="upload-3d" type="file" accept=".glb,.gltf,.obj" class="hidden" />
+            <div id="model-3d-status" class="mt-1.5 text-center text-[10px] font-semibold text-emerald-600 hidden"></div>
+          </div>
+
+          <!-- 3D 切割平面比例與主軸 -->
+          <div class="bg-slate-50/90 rounded-2xl p-3 border border-slate-200/60 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">3D 頂點切割平面比例</span>
+              <select id="select-3d-axis" class="text-[11px] font-bold bg-white border border-slate-200 rounded-lg px-2 py-0.5 text-slate-700">
+                <option value="y">主軸: Y 軸 (垂直)</option>
+                <option value="z">主軸: Z 軸 (前後)</option>
+                <option value="x">主軸: X 軸 (左右)</option>
+              </select>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] font-semibold text-slate-600 mb-1">
+                <span>頂端頭部切割線</span>
+                <span id="val-head-3d" class="font-bold text-slate-900">26%</span>
+              </div>
+              <input id="slider-head-3d" type="range" min="8" max="45" value="26" class="w-full" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] font-semibold text-slate-600 mb-1">
+                <span>底端尾部切割線</span>
+                <span id="val-tail-3d" class="font-bold text-slate-900">22%</span>
+              </div>
+              <input id="slider-tail-3d" type="range" min="8" max="45" value="22" class="w-full" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 快捷自動展示按鈕 -->
+        <button id="btn-auto-demo" class="w-full py-2.5 px-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-2">
+          <span>✨</span>
+          <span>自動波浪伸展展示</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 底部互動提示浮標 -->
+  <div id="bottom-hint" class="fixed bottom-4 left-4 z-20 pointer-events-none hidden sm:flex items-center gap-2 bg-white/85 backdrop-blur-md border border-slate-200/80 rounded-full px-3.5 py-1.5 text-[11px] font-medium text-slate-600 shadow-sm">
+    <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+    <span>提示：抓住頭部並向任意方向畫出弧線，體驗無接縫蛇形延長！</span>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * LongCat 3D/2D 無限拉伸互動實驗室 - 核心應用程式邏輯
+     * 包含：
+     * 1. Web Audio API 合成音效引擎 (滑音伸縮、里程碑叮噹、Q彈回彈啵呦聲)
+     * 2. 2D 圖像程式繪製預設 (經典長貓、臘腸狗、法棍麵包) 與自訂圖片載入器
+     * 3. 2D Spline Ribbon Mesh 網格變形引擎 (三段式無縫平鋪 / 延展 + 蛇形軌跡)
+     * 4. 3D Three.js 卡通長貓模型與 GLB/GLTF/OBJ 載入器 + 動態 Spine 網格變形引擎
+     * 5. 二階彈簧阻尼物理系統 (Spring-Damping) 與 Squash & Stretch 果凍特效
+     * ============================================================================
+     */
+
+    // --------------------------------------------------------------------------
+    // 1. Web Audio API 合成音效引擎
+    // --------------------------------------------------------------------------
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.stretchOsc = null;
+        this.stretchGain = null;
+        this.lastStepSoundTime = 0;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        if (this.muted && this.stretchGain) {
+          this.stretchGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+        }
+        return this.muted;
+      }
+
+      // 開始拖曳拉伸時的連續滑音
+      startStretch() {
+        if (this.muted) return;
+        this.init();
+        if (this.stretchOsc) return;
+
+        const now = this.ctx.currentTime;
+        this.stretchOsc = this.ctx.createOscillator();
+        this.stretchGain = this.ctx.createGain();
+        const filter = this.ctx.createBiquadFilter();
+
+        this.stretchOsc.type = 'triangle';
+        this.stretchOsc.frequency.setValueAtTime(160, now);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(650, now);
+
+        this.stretchGain.gain.setValueAtTime(0.001, now);
+        this.stretchGain.gain.exponentialRampToValueAtTime(0.06, now + 0.08);
+
+        this.stretchOsc.connect(filter);
+        filter.connect(this.stretchGain);
+        this.stretchGain.connect(this.ctx.destination);
+
+        this.stretchOsc.start(now);
+      }
+
+      // 隨長度與速度即時更新音高 (Pitch-bending)
+      updateStretch(ratio, speed) {
+        if (this.muted || !this.stretchOsc || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        // 基礎音高隨長度緩慢上升，速度越快音量與音高微幅上揚
+        const targetFreq = Math.min(880, 150 + ratio * 38 + Math.min(speed * 0.4, 140));
+        const targetGain = Math.min(0.09, 0.015 + Math.min(speed * 0.0005, 0.065));
+
+        this.stretchOsc.frequency.setTargetAtTime(targetFreq, now, 0.04);
+        this.stretchGain.gain.setTargetAtTime(targetGain, now, 0.05);
+      }
+
+      stopStretch() {
+        if (!this.stretchOsc || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        try {
+          this.stretchGain.gain.setTargetAtTime(0.0001, now, 0.04);
+          this.stretchOsc.stop(now + 0.12);
+        } catch (e) {}
+        this.stretchOsc = null;
+        this.stretchGain = null;
+      }
+
+      // 到達趣味里程碑時的清脆叮噹聲
+      playMilestone() {
+        if (this.muted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const notes = [587.33, 880, 1174.66]; // D5, A5, D6
+        notes.forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.07);
+
+          gain.gain.setValueAtTime(0.001, now + i * 0.07);
+          gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.07 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.07 + 0.45);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + i * 0.07);
+          osc.stop(now + i * 0.07 + 0.46);
+        });
+      }
+
+      // 回彈時的「啵呦～」彈性音效
+      playBoing() {
+        if (this.muted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const mainGain = this.ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.18);
+        osc.frequency.exponentialRampToValueAtTime(210, now + 0.45);
+
+        // 抖音調變創造果凍彈跳感
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(24, now);
+        lfoGain.gain.setValueAtTime(45, now);
+        lfoGain.gain.exponentialRampToValueAtTime(2, now + 0.45);
+
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        mainGain.gain.setValueAtTime(0.001, now);
+        mainGain.gain.exponentialRampToValueAtTime(0.16, now + 0.03);
+        mainGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+
+        osc.connect(mainGain);
+        mainGain.connect(this.ctx.destination);
+
+        osc.start(now);
+        lfo.start(now);
+        osc.stop(now + 0.5);
+        lfo.stop(now + 0.5);
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    // --------------------------------------------------------------------------
+    // 2. 全域狀態管理與趣味里程碑定義
+    // --------------------------------------------------------------------------
+    const AppState = {
+      mode: '2d', // '2d' | '3d'
+      physicsMode: 'hold', // 'hold' (定型) | 'spring' (Q彈回彈)
+      stiffness: 0.55,
+      // 2D 參數
+      preset2d: 'longcat',
+      headRatio2d: 0.28,
+      tailRatio2d: 0.24,
+      tileMode2d: 'tile', // 'tile' | 'stretch'
+      pathMode2d: 'spline', // 'spline' | 'straight'
+      // 3D 參數
+      preset3d: 'whitecat',
+      headRatio3d: 0.26,
+      tailRatio3d: 0.22,
+      axis3d: 'y',
+      // 物理與長度指標
+      currentMeters: 0.65,
+      baseMeters: 0.65,
+      reachedMilestones: new Set(),
+      autoDemo: false
+    };
+
+    const MILESTONES = [
+      { meters: 2.0, label: '🏀 突破籃球框高度 (2m)！' },
+      { meters: 5.5, label: '🦒 超越成年長頸鹿 (5.5m)！' },
+      { meters: 15.0, label: '🏢 達到 5 層樓公寓高度 (15m)！' },
+      { meters: 45.0, label: '🗽 媲美自由女神像本體 (46m)！' },
+      { meters: 100.0, label: '🗼 突破百米大關！摩天大樓級長貓！' },
+      { meters: 300.0, label: '🗼 超越巴黎艾菲爾鐵塔 (300m)！' },
+      { meters: 508.0, label: '🇹🇼 已突破台北 101 大樓 (508m)！' },
+      { meters: 828.0, label: '🇦🇪 征服世界最高哈里發塔 (828m)！' }
+    ];
+
+    function checkMilestones(meters) {
+      for (const m of MILESTONES) {
+        if (meters >= m.meters && !AppState.reachedMilestones.has(m.meters)) {
+          AppState.reachedMilestones.add(m.meters);
+          showMilestoneToast(m.label);
+          sound.playMilestone();
+        }
+      }
+    }
+
+    function showMilestoneToast(text) {
+      const container = document.getElementById('milestone-container');
+      const el = document.createElement('div');
+      el.className = 'milestone-toast bg-slate-900/95 text-white px-5 py-2.5 rounded-full shadow-xl border border-amber-400/50 text-xs sm:text-sm font-extrabold tracking-wide whitespace-nowrap flex items-center gap-2';
+      el.innerHTML = `<span class="text-amber-400">🏆</span><span>${text}</span>`;
+      container.innerHTML = '';
+      container.appendChild(el);
+    }
+
+    function triggerScreenShake() {
+      const wrapper = document.getElementById('stage-wrapper');
+      wrapper.classList.remove('shake-active');
+      void wrapper.offsetWidth; // trigger reflow
+      wrapper.classList.add('shake-active');
+    }
+
+    function updateMetricsUI(meters) {
+      AppState.currentMeters = meters;
+      const ratio = Math.max(1.0, meters / AppState.baseMeters);
+      const floors = (meters / 3.2).toFixed(1);
+
+      document.getElementById('length-meters').textContent = meters >= 100 ? meters.toFixed(1) : meters.toFixed(2);
+      document.getElementById('stretch-multiplier').textContent = `${ratio.toFixed(1)}x`;
+      document.getElementById('length-floors').textContent = `約 ${floors} 層樓`;
+
+      checkMilestones(meters);
+    }
+
+    // --------------------------------------------------------------------------
+    // 3. 2D 程式繪製角色紋理產生器 (高解析度 Offscreen Canvas)
+    // --------------------------------------------------------------------------
+    function create2DPresetTexture(type) {
+      const w = 360;
+      const h = 720;
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+
+      if (type === 'longcat') {
+        // --- 經典白色長貓 (Longcat) ---
+        const cx = w / 2;
+        // 尾巴 (底部背後)
+        ctx.save();
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 24;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx + 15, h - 105);
+        ctx.quadraticCurveTo(cx + 85, h - 65, cx + 65, h - 22);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 16;
+        ctx.stroke();
+        ctx.restore();
+
+        // 身體主幹 (從 y=145 到 y=590，保持等寬圓柱輪廓以便無縫重複)
+        const bodyGrad = ctx.createLinearGradient(cx - 72, 0, cx + 72, 0);
+        bodyGrad.addColorStop(0, '#e2e8f0');
+        bodyGrad.addColorStop(0.22, '#ffffff');
+        bodyGrad.addColorStop(0.78, '#ffffff');
+        bodyGrad.addColorStop(1, '#cbd5e1');
+
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.roundRect(cx - 68, 130, 136, 470, 60);
+        ctx.fill();
+
+        // 身體輪廓線
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // 腹部柔和毛髮紋理 (中段重複區域 y=200~530 保持一致)
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.55)';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        for (let y = 220; y <= 510; y += 36) {
+          ctx.beginPath();
+          ctx.moveTo(cx - 22, y);
+          ctx.quadraticCurveTo(cx, y + 6, cx + 22, y);
+          ctx.stroke();
+        }
+
+        // 後腳 (底部區域 y > 550)
+        const drawHindLeg = (offsetX) => {
+          ctx.fillStyle = '#f8fafc';
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.roundRect(cx + offsetX - 20, 575, 40, 115, 20);
+          ctx.fill();
+          ctx.stroke();
+          // 腳趾線
+          ctx.beginPath();
+          ctx.moveTo(cx + offsetX - 7, 675);
+          ctx.lineTo(cx + offsetX - 7, 688);
+          ctx.moveTo(cx + offsetX + 7, 675);
+          ctx.lineTo(cx + offsetX + 7, 688);
+          ctx.stroke();
+        };
+        drawHindLeg(-38);
+        drawHindLeg(38);
+
+        // 前爪 (頭部下方區域 y=145~195，腋下被托起的經典姿勢)
+        const drawFrontPaw = (dir) => {
+          ctx.save();
+          ctx.translate(cx + dir * 68, 165);
+          ctx.rotate(dir * 0.35);
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.roundRect(-16, -12, 32, 72, 16);
+          ctx.fill();
+          ctx.stroke();
+          // 粉紅肉球
+          ctx.fillStyle = '#fda4af';
+          ctx.beginPath();
+          ctx.arc(0, 44, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
+        drawFrontPaw(-1);
+        drawFrontPaw(1);
+
+        // 貓頭 (頂部區域 y=25~155)
+        // 耳朵
+        const drawEar = (dir) => {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(cx + dir * 24, 58);
+          ctx.lineTo(cx + dir * 64, 22);
+          ctx.lineTo(cx + dir * 68, 82);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // 內耳粉紅
+          ctx.fillStyle = '#fecdd3';
+          ctx.beginPath();
+          ctx.moveTo(cx + dir * 32, 58);
+          ctx.lineTo(cx + dir * 56, 34);
+          ctx.lineTo(cx + dir * 58, 74);
+          ctx.closePath();
+          ctx.fill();
+        };
+        drawEar(-1);
+        drawEar(1);
+
+        // 臉部輪廓
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(cx, 96, 74, 58, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 呆萌大眼睛
+        [-28, 28].forEach((ox) => {
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath();
+          ctx.arc(cx + ox, 92, 10, 0, Math.PI * 2);
+          ctx.fill();
+          // 高光
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(cx + ox - 3, 89, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // 腮紅
+        ctx.fillStyle = 'rgba(251, 113, 133, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(cx - 44, 106, 12, 7, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + 44, 106, 12, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 鼻子與 ω 嘴巴
+        ctx.fillStyle = '#fb7185';
+        ctx.beginPath();
+        ctx.arc(cx, 105, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx - 14, 114);
+        ctx.quadraticCurveTo(cx - 7, 122, cx, 113);
+        ctx.quadraticCurveTo(cx + 7, 122, cx + 14, 114);
+        ctx.stroke();
+
+        // 鬍鬚
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2.5;
+        [-1, 1].forEach((dir) => {
+          ctx.beginPath();
+          ctx.moveTo(cx + dir * 52, 98);
+          ctx.lineTo(cx + dir * 92, 92);
+          ctx.moveTo(cx + dir * 52, 108);
+          ctx.lineTo(cx + dir * 90, 114);
+          ctx.stroke();
+        });
+
+      } else if (type === 'dachshund') {
+        // --- 臘腸狗 (Dachshund) ---
+        const cx = w / 2;
+        // 搖擺小尾巴
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 14;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx, h - 105);
+        ctx.quadraticCurveTo(cx + 55, h - 55, cx + 45, h - 20);
+        ctx.stroke();
+
+        // 身體
+        const grad = ctx.createLinearGradient(cx - 64, 0, cx + 64, 0);
+        grad.addColorStop(0, '#92400e');
+        grad.addColorStop(0.5, '#b45309');
+        grad.addColorStop(1, '#78350f');
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(cx - 60, 140, 120, 460, 52);
+        ctx.fill();
+        ctx.stroke();
+
+        // 淺棕胸腹條紋
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.roundRect(cx - 28, 160, 56, 420, 28);
+        ctx.fill();
+
+        // 短腿 (前腿 & 後腿)
+        const drawShortLeg = (ox, oy) => {
+          ctx.fillStyle = '#b45309';
+          ctx.strokeStyle = '#451a03';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.roundRect(cx + ox - 18, oy, 36, 52, 18);
+          ctx.fill();
+          ctx.stroke();
+        };
+        drawShortLeg(-56, 165);
+        drawShortLeg(56, 165);
+        drawShortLeg(-52, 555);
+        drawShortLeg(52, 555);
+
+        // 狗頭與垂耳
+        [-64, 64].forEach((ox) => {
+          ctx.fillStyle = '#78350f';
+          ctx.strokeStyle = '#451a03';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.ellipse(cx + ox, 110, 22, 48, ox < 0 ? 0.2 : -0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.ellipse(cx, 95, 62, 56, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 吻部與黑鼻子
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.ellipse(cx, 108, 30, 24, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.ellipse(cx, 98, 12, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 眼睛與眉毛點
+        [-24, 24].forEach((ox) => {
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(cx + ox, 70, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(cx + ox, 84, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(cx + ox - 2, 81, 3, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+      } else if (type === 'baguette') {
+        // --- 金黃酥脆法棍麵包 (Baguette) ---
+        const cx = w / 2;
+        const grad = ctx.createLinearGradient(cx - 65, 0, cx + 65, 0);
+        grad.addColorStop(0, '#d97706');
+        grad.addColorStop(0.35, '#fbbf24');
+        grad.addColorStop(0.7, '#f59e0b');
+        grad.addColorStop(1, '#b45309');
+
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(cx - 58, 30, 116, h - 60, 58);
+        ctx.fill();
+        ctx.stroke();
+
+        // 經典斜切烤紋 (中段等距重複)
+        for (let y = 110; y <= h - 110; y += 64) {
+          ctx.save();
+          ctx.translate(cx, y);
+          ctx.rotate(-0.38);
+          ctx.fillStyle = '#fef3c7';
+          ctx.strokeStyle = '#92400e';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 38, 11, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      return c;
+    }
+
+    // --------------------------------------------------------------------------
+    // 4. 2D 圖像拉伸引擎 (HTML5 Canvas + Spline Ribbon Mesh 變形)
+    // --------------------------------------------------------------------------
+    class Engine2D {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.active = true;
+
+        // 圖像資源與三段切割緩存
+        this.sourceImage = create2DPresetTexture('longcat');
+        this.slices = { head: null, mid: null, tail: null };
+        this.rebuildSlices();
+
+        // 蛇形控制點陣列 (從尾部[0] 到 頭部[n-1])
+        this.points = [];
+        this.velocities = [];
+        this.isDragging = false;
+        this.dragOffset = { x: 0, y: 0 };
+        this.lastPointer = { x: 0, y: 0 };
+        this.squashFactor = 1.0;
+        this.squashVel = 0;
+
+        this.resize();
+        this.resetPose();
+        this.bindEvents();
+      }
+
+      resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = this.canvas.getBoundingClientRect();
+        this.width = rect.width;
+        this.height = rect.height;
+        this.canvas.width = rect.width * dpr;
+        this.canvas.height = rect.height * dpr;
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      // 將來源圖片精準切分為「頭端」、「無限重複/拉伸中段」與「尾端」
+      rebuildSlices() {
+        const img = this.sourceImage;
+        const sw = img.width || img.naturalWidth;
+        const sh = img.height || img.naturalHeight;
+        if (!sw || !sh) return;
+
+        const headH = Math.max(8, Math.floor(sh * AppState.headRatio2d));
+        const tailH = Math.max(8, Math.floor(sh * AppState.tailRatio2d));
+        const midH = Math.max(8, sh - headH - tailH);
+
+        const makeSubCanvas = (sy, sliceH) => {
+          const sub = document.createElement('canvas');
+          sub.width = sw;
+          sub.height = sliceH;
+          const sctx = sub.getContext('2d');
+          sctx.drawImage(img, 0, sy, sw, sliceH, 0, 0, sw, sliceH);
+          return sub;
+        };
+
+        this.slices.head = makeSubCanvas(0, headH);
+        this.slices.mid = makeSubCanvas(headH, midH);
+        this.slices.tail = makeSubCanvas(headH + midH, tailH);
+        this.aspectRatio = sw / sh;
+      }
+
+      resetPose() {
+        const cx = this.width * 0.45;
+        const baseHeight = Math.min(this.height * 0.48, 340);
+        const bottomY = this.height * 0.78;
+        const topY = bottomY - baseHeight;
+
+        const count = 18;
+        this.points = [];
+        this.velocities = [];
+        for (let i = 0; i < count; i++) {
+          const t = i / (count - 1);
+          this.points.push({
+            x: cx,
+            y: bottomY - t * baseHeight
+          });
+          this.velocities.push({ x: 0, y: 0 });
+        }
+        this.baseRestLength = baseHeight;
+        this.squashFactor = 1.0;
+        this.squashVel = 0;
+        updateMetricsUI(AppState.baseMeters);
+      }
+
+      getTotalLength() {
+        let len = 0;
+        for (let i = 1; i < this.points.length; i++) {
+          const dx = this.points[i].x - this.points[i - 1].x;
+          const dy = this.points[i].y - this.points[i - 1].y;
+          len += Math.hypot(dx, dy);
+        }
+        return len;
+      }
+
+      // 沿著拖曳軌跡重採樣並維持平滑曲線
+      updateHeadPosition(targetX, targetY) {
+        const head = this.points[this.points.length - 1];
+        const prev = this.points[this.points.length - 2];
+
+        if (AppState.pathMode2d === 'straight') {
+          // 直線模式：從尾部 anchor 到滑鼠位置等距分布
+          const anchor = this.points[0];
+          const count = 20;
+          this.points = [];
+          this.velocities = [];
+          for (let i = 0; i < count; i++) {
+            const t = i / (count - 1);
+            this.points.push({
+              x: anchor.x + (targetX - anchor.x) * t,
+              y: anchor.y + (targetY - anchor.y) * t
+            });
+            this.velocities.push({ x: 0, y: 0 });
+          }
+          return;
+        }
+
+        // 自由蛇形曲線模式：當頭部移動超過門檻時動態新增節點，或向後回收節點
+        const dist = Math.hypot(targetX - prev.x, targetY - prev.y);
+        const stepSize = 18;
+
+        head.x = targetX;
+        head.y = targetY;
+
+        if (dist > stepSize * 1.4 && this.points.length < 420) {
+          // 插入新脊椎節點
+          const nx = prev.x + ((targetX - prev.x) / dist) * stepSize;
+          const ny = prev.y + ((targetY - prev.y) / dist) * stepSize;
+          this.points.splice(this.points.length - 1, 0, { x: nx, y: ny });
+          this.velocities.splice(this.velocities.length - 1, 0, { x: 0, y: 0 });
+        } else if (dist < stepSize * 0.45 && this.points.length > 10) {
+          // 縮回時移除多餘節點
+          this.points.splice(this.points.length - 2, 1);
+          this.velocities.splice(this.velocities.length - 2, 1);
+        }
+
+        // 輕微拉普拉斯平滑化，避免折角過尖
+        for (let iter = 0; iter < 2; iter++) {
+          for (let i = 1; i < this.points.length - 1; i++) {
+            this.points[i].x = this.points[i].x * 0.72 + (this.points[i - 1].x + this.points[i + 1].x) * 0.14;
+            this.points[i].y = this.points[i].y * 0.72 + (this.points[i - 1].y + this.points[i + 1].y) * 0.14;
+          }
+        }
+      }
+
+      bindEvents() {
+        const getPos = (e) => {
+          const rect = this.canvas.getBoundingClientRect();
+          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+          return { x: clientX - rect.left, y: clientY - rect.top };
+        };
+
+        const onDown = (e) => {
+          if (!this.active) return;
+          const pos = getPos(e);
+          const head = this.points[this.points.length - 1];
+          const distToHead = Math.hypot(pos.x - head.x, pos.y - head.y);
+
+          // 允許點擊頭部附近 (半徑 110px) 開始拖曳
+          if (distToHead < 120) {
+            this.isDragging = true;
+            AppState.autoDemo = false;
+            this.dragOffset.x = head.x - pos.x;
+            this.dragOffset.y = head.y - pos.y;
+            this.lastPointer = pos;
+            sound.startStretch();
+          }
+        };
+
+        const onMove = (e) => {
+          if (!this.active || !this.isDragging) return;
+          e.preventDefault();
+          const pos = getPos(e);
+          const speed = Math.hypot(pos.x - this.lastPointer.x, pos.y - this.lastPointer.y);
+          this.lastPointer = pos;
+
+          this.updateHeadPosition(pos.x + this.dragOffset.x, pos.y + this.dragOffset.y);
+
+          const totalLen = this.getTotalLength();
+          const ratio = Math.max(1.0, totalLen / this.baseRestLength);
+          const meters = AppState.baseMeters * ratio;
+          updateMetricsUI(meters);
+          sound.updateStretch(ratio, speed);
+        };
+
+        const onUp = () => {
+          if (!this.isDragging) return;
+          this.isDragging = false;
+          sound.stopStretch();
+
+          if (AppState.physicsMode === 'spring') {
+            sound.playBoing();
+            triggerScreenShake();
+            // 觸發果凍擠壓特效
+            this.squashVel = -8.5;
+          }
+        };
+
+        this.canvas.addEventListener('mousedown', onDown);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+
+        this.canvas.addEventListener('touchstart', onDown, { passive: false });
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', onUp);
+      }
+
+      // 物理與動畫步進
+      step(dt, time) {
+        if (!this.active) return;
+
+        // 自動波浪展示模式
+        if (AppState.autoDemo && !this.isDragging) {
+          const cx = this.width * 0.45;
+          const bottomY = this.height * 0.80;
+          const waveY = bottomY - (this.height * 0.56 + Math.sin(time * 2.2) * (this.height * 0.12));
+          const waveX = cx + Math.sin(time * 3.1) * Math.min(this.width * 0.22, 180);
+          this.updateHeadPosition(waveX, waveY);
+          const ratio = Math.max(1.0, this.getTotalLength() / this.baseRestLength);
+          updateMetricsUI(AppState.baseMeters * ratio);
+        }
+
+        // 彈簧模式下的回彈物理 (二階彈簧阻尼)
+        if (AppState.physicsMode === 'spring' && !this.isDragging && !AppState.autoDemo) {
+          const anchor = this.points[0];
+          const k = 18 + AppState.stiffness * 45; // 彈性係數
+          const damping = 7.5;
+
+          for (let i = 1; i < this.points.length; i++) {
+            const t = i / (this.points.length - 1);
+            const targetX = anchor.x;
+            const targetY = anchor.y - t * this.baseRestLength;
+
+            const pt = this.points[i];
+            const vel = this.velocities[i];
+
+            const ax = (targetX - pt.x) * k - vel.x * damping;
+            const ay = (targetY - pt.y) * k - vel.y * damping;
+
+            vel.x += ax * dt;
+            vel.y += ay * dt;
+            pt.x += vel.x * dt;
+            pt.y += vel.y * dt;
+          }
+
+          // 若接近原長且節點過多則精簡節點
+          const curLen = this.getTotalLength();
+          if (Math.abs(curLen - this.baseRestLength) < 12 && this.points.length > 18) {
+            this.resetPose();
+          } else {
+            const ratio = Math.max(1.0, curLen / this.baseRestLength);
+            updateMetricsUI(AppState.baseMeters * ratio);
+          }
+        }
+
+        // 更新 Squash & Stretch 果凍形變彈簧
+        const sForce = (1.0 - this.squashFactor) * 140 - this.squashVel * 10;
+        this.squashVel += sForce * dt;
+        this.squashFactor += this.squashVel * dt;
+      }
+
+      // 沿著曲線繪製連續網格條帶 (Strip Mesh / Spline Ribbon Mapping)
+      render() {
+        if (!this.active) return;
+        const ctx = this.ctx;
+        ctx.clearRect(0, 0, this.width, this.height);
+
+        const pts = this.points;
+        if (pts.length < 2 || !this.slices.head) return;
+
+        // 1. 計算累積弧長表
+        const cumDist = [0];
+        for (let i = 1; i < pts.length; i++) {
+          cumDist.push(cumDist[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+        }
+        const totalLen = Math.max(1, cumDist[cumDist.length - 1]);
+
+        // 計算顯示寬度 (結合果凍擠壓特效)
+        const baseWidth = Math.min(180, this.baseRestLength * (this.aspectRatio || 0.5));
+        const renderWidth = baseWidth * (2 - this.squashFactor);
+
+        // 頭尾在螢幕上的固定像素高度 (保持比例不扭曲)
+        const headPixelH = renderWidth * (this.slices.head.height / this.slices.head.width);
+        const tailPixelH = renderWidth * (this.slices.tail.height / this.slices.tail.width);
+        const midPixelH = Math.max(1, totalLen - headPixelH - tailPixelH);
+
+        // 底部地面投影陰影
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
+        ctx.beginPath();
+        ctx.ellipse(pts[0].x, pts[0].y + 8, renderWidth * 0.55, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 輔助函式：根據距離 s 取得曲線上的位置與法向量
+        const sampleCurve = (s) => {
+          const clampedS = Math.max(0, Math.min(totalLen, s));
+          let idx = 1;
+          while (idx < cumDist.length - 1 && cumDist[idx] < clampedS) {
+            idx++;
+          }
+          const s0 = cumDist[idx - 1];
+          const s1 = cumDist[idx];
+          const segLen = Math.max(0.0001, s1 - s0);
+          const localT = (clampedS - s0) / segLen;
+
+          const p0 = pts[idx - 1];
+          const p1 = pts[idx];
+          const x = p0.x + (p1.x - p0.x) * localT;
+          const y = p0.y + (p1.y - p0.y) * localT;
+
+          // 切線方向 (從尾指向頭)
+          const tx = (p1.x - p0.x) / segLen;
+          const ty = (p1.y - p0.y) / segLen;
+          // 法線方向 (右側)
+          const nx = -ty;
+          const ny = tx;
+
+          return { x, y, tx, ty, nx, ny };
+        };
+
+        // 輔助函式：沿著曲線區間 [startS, endS] 繪製紋理條帶
+        const drawRibbonSection = (sliceCanvas, startS, endS, isTiled) => {
+          const sectionLen = endS - startS;
+          if (sectionLen <= 0.5) return;
+
+          const sw = sliceCanvas.width;
+          const sh = sliceCanvas.height;
+          // 單個紋理週期在螢幕上的目標高度
+          const tileScreenH = renderWidth * (sh / sw);
+
+          // 細分切片數量以確保彎曲平滑無鋸齒
+          const steps = Math.max(4, Math.ceil(sectionLen / 8));
+          const ds = sectionLen / steps;
+
+          for (let i = 0; i < steps; i++) {
+            const sA = startS + i * ds;
+            const sB = startS + (i + 1) * ds;
+            const midS = (sA + sB) * 0.5;
+
+            const pose = sampleCurve(midS);
+            const segH = (sB - sA) + 1.2; // 1.2px 微重疊消除接縫
+
+            // 計算來源紋理的 V 座標 (注意：Canvas 圖像 Y=0 是頂部/頭部，而 s=totalLen 是頭部)
+            let vNormStart, vNormEnd;
+            if (isTiled) {
+              // 從頭部向下平鋪重複
+              const distFromHeadA = endS - sB;
+              const distFromHeadB = endS - sA;
+              const vA = (distFromHeadA % tileScreenH) / tileScreenH;
+              const vB = vA + (sB - sA) / tileScreenH;
+              vNormStart = vA;
+              vNormEnd = Math.min(1, vB);
+            } else {
+              // 單次完整映射 (用於頭端、尾端或彈性延展模式)
+              vNormStart = 1 - (sB - startS) / sectionLen;
+              vNormEnd = 1 - (sA - startS) / sectionLen;
+            }
+
+            const sy = Math.max(0, Math.min(sh - 1, vNormStart * sh));
+            const sHeight = Math.max(1, Math.min(sh - sy, (vNormEnd - vNormStart) * sh));
+
+            ctx.save();
+            ctx.translate(pose.x, pose.y);
+            // 旋轉使局部 -Y 軸對齊切線方向 (tx, ty)
+            const angle = Math.atan2(pose.ty, pose.tx) + Math.PI / 2;
+            ctx.rotate(angle);
+            ctx.drawImage(
+              sliceCanvas,
+              0, sy, sw, sHeight,
+              -renderWidth / 2, -segH / 2, renderWidth, segH
+            );
+            ctx.restore();
+          }
+        };
+
+        // 2. 依序繪製：尾端 -> 中段 -> 頭端
+        if (totalLen <= headPixelH + tailPixelH) {
+          // 若總長度極短，依比例壓縮繪製頭尾
+          const half = totalLen * 0.5;
+          drawRibbonSection(this.slices.tail, 0, half, false);
+          drawRibbonSection(this.slices.head, half, totalLen, false);
+        } else {
+          drawRibbonSection(this.slices.tail, 0, tailPixelH, false);
+          drawRibbonSection(
+            this.slices.mid,
+            tailPixelH,
+            totalLen - headPixelH,
+            AppState.tileMode2d === 'tile'
+          );
+          drawRibbonSection(this.slices.head, totalLen - headPixelH, totalLen, false);
+        }
+
+        // 3. 繪製頭部互動抓取提示光環 (當滑鼠懸停或初始狀態)
+        const headPt = pts[pts.length - 1];
+        ctx.save();
+        ctx.strokeStyle = this.isDragging ? 'rgba(245, 158, 11, 0.7)' : 'rgba(245, 158, 11, 0.35)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(headPt.x, headPt.y, renderWidth * 0.48, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 5. 3D 模型拉伸引擎 (Three.js + 動態脊椎曲線頂點變形 Spine Curve Skinning)
+    // --------------------------------------------------------------------------
+    class Engine3D {
+      constructor(container) {
+        this.container = container;
+        this.active = false;
+
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
+        this.camera.position.set(0, 3.2, 11.5);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.outputEncoding = THREE.sRGBEncoding;
+        this.container.appendChild(this.renderer.domElement);
+
+        // OrbitControls (僅在按住右鍵或空白鍵時啟用，左鍵保留給拖曳長貓)
+        this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+        this.controls.enableDamping = true;
+        this.controls.dampingFactor = 0.07;
+        this.controls.target.set(0, 2.2, 0);
+        this.controls.mouseButtons = {
+          LEFT: null, // 左鍵交由自訂射線拖曳處理
+          MIDDLE: THREE.MOUSE.DOLLY,
+          RIGHT: THREE.MOUSE.ROTATE
+        };
+
+        this.setupLightsAndFloor();
+
+        // 變形網格與脊椎狀態
+        this.deformableMeshes = []; // 儲存 { mesh, basePositions, minAxis, maxAxis }
+        this.modelRoot = new THREE.Group();
+        this.scene.add(this.modelRoot);
+
+        this.baseHeight = 3.6;
+        this.headPos = new THREE.Vector3(0, this.baseHeight, 0);
+        this.headVel = new THREE.Vector3(0, 0, 0);
+        this.midControlOffset = new THREE.Vector3(0, 0, 0);
+        this.isDragging = false;
+        this.dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+        this.raycaster = new THREE.Raycaster();
+        this.mouseNDC = new THREE.Vector2();
+        this.spacePressed = false;
+        this.squash3D = 1.0;
+        this.squashVel3D = 0;
+
+        this.buildBuiltInLongcat3D('whitecat');
+        this.bindEvents();
+      }
+
+      setupLightsAndFloor() {
+        // 柔和三點打光
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0xe2e8f0, 0.85);
+        hemiLight.position.set(0, 20, 0);
+        this.scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+        dirLight.position.set(6, 14, 8);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 1;
+        dirLight.shadow.camera.far = 40;
+        const d = 10;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        dirLight.shadow.bias = -0.0005;
+        this.scene.add(dirLight);
+
+        const rimLight = new THREE.DirectionalLight(0xfef3c7, 0.45);
+        rimLight.position.set(-7, 6, -6);
+        this.scene.add(rimLight);
+
+        // 地面接觸陰影接收平面
+        const floorGeo = new THREE.PlaneGeometry(60, 60);
+        const floorMat = new THREE.ShadowMaterial({ opacity: 0.14 });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = 0;
+        floor.receiveShadow = true;
+        this.scene.add(floor);
+
+        // 精緻 3D 底座圓環
+        const ringGeo = new THREE.RingGeometry(1.05, 1.18, 48);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.45 });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.01;
+        this.scene.add(ring);
+      }
+
+      clearModel() {
+        while (this.modelRoot.children.length > 0) {
+          this.modelRoot.remove(this.modelRoot.children[0]);
+        }
+        this.deformableMeshes = [];
+      }
+
+      // 建立高細分度的內建 3D 卡通長貓模型 (確保彎曲與拉伸平滑無折痕)
+      buildBuiltInLongcat3D(variant = 'whitecat') {
+        this.clearModel();
+        AppState.axis3d = 'y';
+        document.getElementById('select-3d-axis').value = 'y';
+
+        const furColor = variant === 'calicocat' ? 0xfb923c : 0xffffff;
+        const bellyColor = 0xffffff;
+        const earInnerColor = 0xfda4af;
+        const darkColor = 0x1e293b;
+
+        const furMat = new THREE.MeshStandardMaterial({ color: furColor, roughness: 0.55, metalness: 0.05 });
+        const whiteMat = new THREE.MeshStandardMaterial({ color: bellyColor, roughness: 0.5 });
+        const pinkMat = new THREE.MeshStandardMaterial({ color: earInnerColor, roughness: 0.4 });
+        const eyeMat = new THREE.MeshStandardMaterial({ color: darkColor, roughness: 0.2 });
+
+        // 1. 高分段主軀幹圓柱 (48 高度分段，確保無限拉長後依然圓潤)
+        const bodyGeo = new THREE.CylinderGeometry(0.68, 0.72, 2.5, 32, 64, false);
+        bodyGeo.translate(0, 1.75, 0); // 範圍 y: 0.5 ~ 3.0
+        const bodyMesh = new THREE.Mesh(bodyGeo, furMat);
+        bodyMesh.castShadow = true;
+        bodyMesh.receiveShadow = true;
+        this.modelRoot.add(bodyMesh);
+
+        // 腹部白毛貼片
+        const bellyGeo = new THREE.CylinderGeometry(0.69, 0.73, 2.35, 24, 48, true, -Math.PI * 0.35, Math.PI * 0.7);
+        bellyGeo.translate(0, 1.75, 0.01);
+        const bellyMesh = new THREE.Mesh(bellyGeo, whiteMat);
+        this.modelRoot.add(bellyMesh);
+
+        // 2. 圓潤貓頭 (y: 2.9 ~ 3.85)
+        const headGeo = new THREE.SphereGeometry(0.82, 32, 24);
+        headGeo.scale(1.08, 0.92, 0.96);
+        headGeo.translate(0, 3.35, 0.05);
+        const headMesh = new THREE.Mesh(headGeo, furMat);
+        headMesh.castShadow = true;
+        this.modelRoot.add(headMesh);
+
+        // 貓耳朵 (左右)
+        [-1, 1].forEach((dir) => {
+          const earGeo = new THREE.ConeGeometry(0.28, 0.52, 16);
+          earGeo.rotateZ(-dir * 0.32);
+          earGeo.translate(dir * 0.52, 3.98, 0.02);
+          const ear = new THREE.Mesh(earGeo, furMat);
+          ear.castShadow = true;
+          this.modelRoot.add(ear);
+
+          const innerGeo = new THREE.ConeGeometry(0.16, 0.34, 12);
+          innerGeo.rotateZ(-dir * 0.32);
+          innerGeo.translate(dir * 0.50, 3.95, 0.09);
+          this.modelRoot.add(new THREE.Mesh(innerGeo, pinkMat));
+        });
+
+        // 眼睛、鼻子與鬍鬚
+        [-1, 1].forEach((dir) => {
+          const eyeGeo = new THREE.SphereGeometry(0.11, 16, 16);
+          eyeGeo.translate(dir * 0.32, 3.42, 0.76);
+          this.modelRoot.add(new THREE.Mesh(eyeGeo, eyeMat));
+
+          // 眼神高光
+          const glintGeo = new THREE.SphereGeometry(0.038, 8, 8);
+          glintGeo.translate(dir * 0.29, 3.45, 0.85);
+          this.modelRoot.add(new THREE.Mesh(glintGeo, whiteMat));
+
+          // 鬍鬚
+          [-0.06, 0.05].forEach((wy) => {
+            const wGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.55, 8);
+            wGeo.rotateZ(Math.PI / 2 + dir * wy * 1.5);
+            wGeo.translate(dir * 0.78, 3.28 + wy, 0.65);
+            this.modelRoot.add(new THREE.Mesh(wGeo, eyeMat));
+          });
+        });
+
+        const noseGeo = new THREE.SphereGeometry(0.075, 12, 12);
+        noseGeo.scale(1.2, 0.8, 0.8);
+        noseGeo.translate(0, 3.26, 0.84);
+        this.modelRoot.add(new THREE.Mesh(noseGeo, pinkMat));
+
+        // 3. 可愛前爪 (在頭部下方張開)
+        [-1, 1].forEach((dir) => {
+          const armGeo = new THREE.CylinderGeometry(0.16, 0.19, 0.75, 16, 12);
+          armGeo.rotateZ(dir * 0.65);
+          armGeo.rotateX(0.35);
+          armGeo.translate(dir * 0.82, 2.68, 0.32);
+          const arm = new THREE.Mesh(armGeo, whiteMat);
+          arm.castShadow = true;
+          this.modelRoot.add(arm);
+        });
+
+        // 4. 後腿與尾巴 (底部 y: 0 ~ 0.65)
+        [-1, 1].forEach((dir) => {
+          const legGeo = new THREE.CylinderGeometry(0.22, 0.24, 0.65, 16, 12);
+          legGeo.translate(dir * 0.36, 0.32, 0.08);
+          const leg = new THREE.Mesh(legGeo, whiteMat);
+          leg.castShadow = true;
+          this.modelRoot.add(leg);
+        });
+
+        const tailCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0.55, -0.55),
+          new THREE.Vector3(0.35, 0.42, -1.05),
+          new THREE.Vector3(0.65, 0.68, -1.35)
+        ]);
+        const tailGeo = new THREE.TubeGeometry(tailCurve, 20, 0.13, 12, false);
+        const tailMesh = new THREE.Mesh(tailGeo, furMat);
+        tailMesh.castShadow = true;
+        this.modelRoot.add(tailMesh);
+
+        this.prepareDeformableMeshes();
+        this.resetPose();
+      }
+
+      // 載入外部上傳的 3D 模型 (.glb / .gltf / .obj)
+      loadCustomModel(file) {
+        const ext = file.name.split('.').pop().toLowerCase();
+        const url = URL.createObjectURL(file);
+        const statusEl = document.getElementById('model-3d-status');
+        statusEl.textContent = `正在解析 ${file.name}...`;
+        statusEl.classList.remove('hidden');
+
+        const onLoadedObject = (obj) => {
+          this.clearModel();
+
+          // 計算原始邊界框並正規化大小至高度約 3.8 單位，底部貼齊 Y=0
+          const box = new THREE.Box3().setFromObject(obj);
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+
+          const maxDim = Math.max(size.x, size.y, size.z) || 1;
+          const scale = 3.8 / maxDim;
+
+          obj.traverse((child) => {
+            if (child.isMesh) {
+              child.castShadow = true;
+              child.receiveShadow = true;
+              // 確保具有標準材質
+              if (!child.material) {
+                child.material = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
+              }
+            }
+          });
+
+          obj.scale.setScalar(scale);
+          obj.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+          this.modelRoot.add(obj);
+          this.modelRoot.updateMatrixWorld(true);
+
+          this.prepareDeformableMeshes();
+          this.resetPose();
+
+          statusEl.textContent = `✅ 已載入：${file.name}`;
+          URL.revokeObjectURL(url);
+        };
+
+        if (ext === 'glb' || ext === 'gltf') {
+          const loader = new THREE.GLTFLoader();
+          loader.load(url, (gltf) => onLoadedObject(gltf.scene), undefined, (err) => {
+            statusEl.textContent = `❌ 模型載入失敗：${err.message || '格式錯誤'}`;
+          });
+        } else if (ext === 'obj') {
+          const loader = new THREE.OBJLoader();
+          loader.load(url, (obj) => onLoadedObject(obj), undefined, (err) => {
+            statusEl.textContent = `❌ OBJ 載入失敗`;
+          });
+        }
+      }
+
+      // 掃描所有 Mesh 並烘焙世界空間基準頂點位置，供即時脊椎曲線變形使用
+      prepareDeformableMeshes() {
+        this.deformableMeshes = [];
+        this.modelRoot.updateMatrixWorld(true);
+
+        const globalBox = new THREE.Box3().setFromObject(this.modelRoot);
+        this.globalBox = globalBox;
+
+        this.modelRoot.traverse((child) => {
+          if (child.isMesh && child.geometry && child.geometry.attributes.position) {
+            // 若頂點數量過少 (例如簡單方塊)，進行細分以獲得平滑彎曲效果
+            const posAttr = child.geometry.attributes.position;
+            const count = posAttr.count;
+            const baseLocal = new Float32Array(count * 3);
+            const baseWorld = new Float32Array(count * 3);
+
+            const v = new THREE.Vector3();
+            for (let i = 0; i < count; i++) {
+              v.fromBufferAttribute(posAttr, i);
+              baseLocal[i * 3] = v.x;
+              baseLocal[i * 3 + 1] = v.y;
+              baseLocal[i * 3 + 2] = v.z;
+
+              v.applyMatrix4(child.matrixWorld);
+              baseWorld[i * 3] = v.x;
+              baseWorld[i * 3 + 1] = v.y;
+              baseWorld[i * 3 + 2] = v.z;
+            }
+
+            this.deformableMeshes.push({
+              mesh: child,
+              baseLocal,
+              baseWorld,
+              invMatrix: child.matrixWorld.clone().invert()
+            });
+          }
+        });
+
+        const axis = AppState.axis3d;
+        const minVal = globalBox.min[axis];
+        const maxVal = globalBox.max[axis];
+        this.baseHeight = Math.max(0.5, maxVal - minVal);
+      }
+
+      resetPose() {
+        const axis = AppState.axis3d;
+        if (this.globalBox) {
+          this.baseHeight = Math.max(0.5, this.globalBox.max[axis] - this.globalBox.min[axis]);
+        }
+        this.headPos.set(0, this.baseHeight, 0);
+        this.headVel.set(0, 0, 0);
+        this.midControlOffset.set(0, 0, 0);
+        this.squash3D = 1.0;
+        this.squashVel3D = 0;
+        this.applySpineDeformation();
+        updateMetricsUI(AppState.baseMeters);
+      }
+
+      // 核心演算法：依據頭尾切割平面比例，將 3D 模型頂點沿著動態 3D 貝茲/CatmullRom 脊椎曲線變形
+      applySpineDeformation() {
+        if (!this.globalBox || this.deformableMeshes.length === 0) return;
+
+        const axis = AppState.axis3d;
+        const minA = this.globalBox.min[axis];
+        const maxA = this.globalBox.max[axis];
+        const spanA = Math.max(0.001, maxA - minA);
+
+        const tailCut = AppState.tailRatio3d;
+        const headCut = 1.0 - AppState.headRatio3d;
+        const midCutSpan = Math.max(0.01, headCut - tailCut);
+
+        // 建立 3D 脊椎曲線 (從底部原點 (0,0,0) 到頭部當前位置 headPos)
+        const p0 = new THREE.Vector3(0, 0, 0);
+        const p3 = this.headPos.clone();
+        const midPoint = p0.clone().lerp(p3, 0.5).add(this.midControlOffset);
+        const p1 = p0.clone().lerp(midPoint, 0.55);
+        const p2 = p3.clone().lerp(midPoint, 0.55);
+
+        const spineCurve = new THREE.CatmullRomCurve3([p0, p1, p2, p3]);
+        const currentCurveLen = Math.max(0.2, spineCurve.getLength());
+
+        // 計算頭部與尾部在曲線上的固定長度占比 (確保頭尾完全不拉長變形！)
+        const baseHeadLen = spanA * AppState.headRatio3d;
+        const baseTailLen = spanA * AppState.tailRatio3d;
+
+        let uTailEnd = Math.min(0.45, baseTailLen / currentCurveLen);
+        let uHeadStart = Math.max(0.55, 1.0 - baseHeadLen / currentCurveLen);
+        if (currentCurveLen < baseHeadLen + baseTailLen) {
+          uTailEnd = tailCut;
+          uHeadStart = headCut;
+        }
+        const uMidSpan = Math.max(0.001, uHeadStart - uTailEnd);
+
+        // 徑向果凍擠壓縮放係數
+        const radialScale = 2.0 - this.squash3D;
+
+        const vWorld = new THREE.Vector3();
+        const curvePt = new THREE.Vector3();
+        const tangent = new THREE.Vector3();
+        const upRef = new THREE.Vector3(0, 0, 1);
+        const normal = new THREE.Vector3();
+        const binormal = new THREE.Vector3();
+        const deformedWorld = new THREE.Vector3();
+
+        for (const item of this.deformableMeshes) {
+          const posAttr = item.mesh.geometry.attributes.position;
+          const bw = item.baseWorld;
+          const invMat = item.invMatrix;
+
+          for (let i = 0; i < posAttr.count; i++) {
+            vWorld.set(bw[i * 3], bw[i * 3 + 1], bw[i * 3 + 2]);
+
+            // 1. 取得頂點在原始主軸上的歸一化高度 tNorm ∈ [0, 1]
+            const tNorm = Math.max(0, Math.min(1, (vWorld[axis] - minA) / spanA));
+
+            // 2. 取得垂直於主軸的橫截面偏移向量 (rx, rz)
+            let rx = 0, rz = 0;
+            if (axis === 'y') {
+              rx = vWorld.x;
+              rz = vWorld.z;
+            } else if (axis === 'z') {
+              rx = vWorld.x;
+              rz = vWorld.y;
+            } else {
+              rx = vWorld.z;
+              rz = vWorld.y;
+            }
+
+            // 3. 三段式映射：尾端不變形、中段無限延展、頭端不變形
+            let u = 0;
+            if (tNorm <= tailCut) {
+              u = (tNorm / Math.max(0.001, tailCut)) * uTailEnd;
+            } else if (tNorm >= headCut) {
+              u = uHeadStart + ((tNorm - headCut) / Math.max(0.001, AppState.headRatio3d)) * (1.0 - uHeadStart);
+            } else {
+              u = uTailEnd + ((tNorm - tailCut) / midCutSpan) * uMidSpan;
+            }
+
+            u = Math.max(0, Math.min(1, u));
+            spineCurve.getPointAt(u, curvePt);
+            spineCurve.getTangentAt(u, tangent).normalize();
+
+            // 建構局部正交座標系 (Frenet-like frame) 讓橫截面隨曲線自然旋轉
+            if (Math.abs(tangent.dot(upRef)) > 0.96) {
+              normal.set(1, 0, 0);
+            } else {
+              normal.crossVectors(upRef, tangent).normalize();
+            }
+            binormal.crossVectors(tangent, normal).normalize();
+
+            // 組合最終世界座標
+            deformedWorld.copy(curvePt)
+              .addScaledVector(normal, rx * radialScale)
+              .addScaledVector(binormal, rz * radialScale);
+
+            // 轉回網格局部座標
+            deformedWorld.applyMatrix4(invMat);
+            posAttr.setXYZ(i, deformedWorld.x, deformedWorld.y, deformedWorld.z);
+          }
+
+          posAttr.needsUpdate = true;
+          item.mesh.geometry.computeVertexNormals();
+        }
+
+        // 更新長度計數器
+        const ratio = Math.max(1.0, currentCurveLen / this.baseHeight);
+        updateMetricsUI(AppState.baseMeters * ratio);
+      }
+
+      bindEvents() {
+        const dom = this.renderer.domElement;
+
+        const updateNDC = (e) => {
+          const rect = dom.getBoundingClientRect();
+          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+          this.mouseNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+          this.mouseNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        };
+
+        const onDown = (e) => {
+          if (!this.active) return;
+          if (e.button === 2 || this.spacePressed) return; // 保留給旋轉視角
+
+          updateNDC(e);
+          this.raycaster.setFromCamera(this.mouseNDC, this.camera);
+          const hits = this.raycaster.intersectObjects(this.modelRoot.children, true);
+
+          if (hits.length > 0) {
+            this.isDragging = true;
+            AppState.autoDemo = false;
+            // 設定與攝影機視線垂直的拖曳平面，通過目前頭部位置
+            const camDir = new THREE.Vector3();
+            this.camera.getWorldDirection(camDir);
+            this.dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), this.headPos);
+            sound.startStretch();
+          }
+        };
+
+        const onMove = (e) => {
+          if (!this.active || !this.isDragging) return;
+          e.preventDefault();
+          updateNDC(e);
+          this.raycaster.setFromCamera(this.mouseNDC, this.camera);
+
+          const intersectPt = new THREE.Vector3();
+          if (this.raycaster.ray.intersectPlane(this.dragPlane, intersectPt)) {
+            // 限制最低高度不穿入地板以下
+            intersectPt.y = Math.max(0.8, intersectPt.y);
+
+            const speed = intersectPt.distanceTo(this.headPos) * 60;
+            // 慣性中段弧度偏移 (產生蛇形甩動感)
+            const delta = intersectPt.clone().sub(this.headPos);
+            this.midControlOffset.addScaledVector(delta, -0.35);
+            this.midControlOffset.clampLength(0, 2.8);
+
+            this.headPos.copy(intersectPt);
+            this.applySpineDeformation();
+
+            const ratio = Math.max(1.0, this.headPos.length() / this.baseHeight);
+            sound.updateStretch(ratio, speed);
+          }
+        };
+
+        const onUp = () => {
+          if (!this.isDragging) return;
+          this.isDragging = false;
+          sound.stopStretch();
+
+          if (AppState.physicsMode === 'spring') {
+            sound.playBoing();
+            triggerScreenShake();
+            this.squashVel3D = -8.0;
+          }
+        };
+
+        dom.addEventListener('mousedown', onDown);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+
+        dom.addEventListener('touchstart', onDown, { passive: false });
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', onUp);
+
+        // 空白鍵切換左鍵視角旋轉
+        window.addEventListener('keydown', (e) => {
+          if (e.code === 'Space' && this.active) {
+            this.spacePressed = true;
+            this.controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+            dom.style.cursor = 'move';
+          }
+        });
+        window.addEventListener('keyup', (e) => {
+          if (e.code === 'Space') {
+            this.spacePressed = false;
+            this.controls.mouseButtons.LEFT = null;
+            dom.style.cursor = 'grab';
+          }
+        });
+      }
+
+      resize() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(w, h);
+      }
+
+      step(dt, time) {
+        if (!this.active) return;
+        this.controls.update();
+
+        let needsDeform = false;
+
+        // 中段慣性弧度緩慢阻尼回正
+        if (this.midControlOffset.lengthSq() > 0.0001) {
+          this.midControlOffset.multiplyScalar(Math.pow(0.08, dt));
+          needsDeform = true;
+        }
+
+        // 自動波浪展示
+        if (AppState.autoDemo && !this.isDragging) {
+          this.headPos.set(
+            Math.sin(time * 2.5) * 2.2,
+            this.baseHeight + 2.6 + Math.sin(time * 1.8) * 1.2,
+            Math.cos(time * 2.1) * 1.4
+          );
+          this.midControlOffset.set(-Math.sin(time * 2.5) * 1.3, 0, -Math.cos(time * 2.1) * 0.9);
+          needsDeform = true;
+        }
+
+        // 彈簧模式回彈物理
+        if (AppState.physicsMode === 'spring' && !this.isDragging && !AppState.autoDemo) {
+          const restPos = new THREE.Vector3(0, this.baseHeight, 0);
+          const diff = restPos.clone().sub(this.headPos);
+
+          if (diff.lengthSq() > 0.0001 || this.headVel.lengthSq() > 0.0001) {
+            const k = 25 + AppState.stiffness * 55;
+            const damping = 8.0;
+            const accel = diff.multiplyScalar(k).addScaledVector(this.headVel, -damping);
+            this.headVel.addScaledVector(accel, dt);
+            this.headPos.addScaledVector(this.headVel, dt);
+            needsDeform = true;
+          }
+        }
+
+        // Squash & Stretch 果凍形變
+        if (Math.abs(1.0 - this.squash3D) > 0.001 || Math.abs(this.squashVel3D) > 0.001) {
+          const sForce = (1.0 - this.squash3D) * 150 - this.squashVel3D * 10;
+          this.squashVel3D += sForce * dt;
+          this.squash3D += this.squashVel3D * dt;
+          needsDeform = true;
+        }
+
+        if (needsDeform) {
+          this.applySpineDeformation();
+        }
+      }
+
+      render() {
+        if (!this.active) return;
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 6. 啟動引擎與 UI 控制綁定
+    // --------------------------------------------------------------------------
+    const canvas2D = document.getElementById('canvas-2d');
+    const container3D = document.getElementById('container-3d');
+
+    const engine2D = new Engine2D(canvas2D);
+    const engine3D = new Engine3D(container3D);
+
+    // 模式切換 (2D / 3D)
+    const btnMode2D = document.getElementById('btn-mode-2d');
+    const btnMode3D = document.getElementById('btn-mode-3d');
+    const controls2D = document.getElementById('controls-2d');
+    const controls3D = document.getElementById('controls-3d');
+    const hint3DCard = document.getElementById('hint-3d-card');
+
+    function switchMode(newMode) {
+      AppState.mode = newMode;
+      AppState.autoDemo = false;
+
+      if (newMode === '2d') {
+        engine2D.active = true;
+        engine3D.active = false;
+        canvas2D.classList.remove('hidden');
+        container3D.classList.add('hidden');
+        controls2D.classList.remove('hidden');
+        controls2D.classList.add('flex');
+        controls3D.classList.add('hidden');
+        controls3D.classList.remove('flex');
+        hint3DCard.classList.add('hidden');
+
+        btnMode2D.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-slate-900 text-white shadow-sm flex items-center gap-1.5';
+        btnMode3D.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5';
+
+        engine2D.resize();
+        engine2D.resetPose();
+      } else {
+        engine2D.active = false;
+        engine3D.active = true;
+        canvas2D.classList.add('hidden');
+        container3D.classList.remove('hidden');
+        controls2D.classList.add('hidden');
+        controls2D.classList.remove('flex');
+        controls3D.classList.remove('hidden');
+        controls3D.classList.add('flex');
+        hint3DCard.classList.remove('hidden');
+
+        btnMode3D.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-slate-900 text-white shadow-sm flex items-center gap-1.5';
+        btnMode2D.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5';
+
+        engine3D.resize();
+        engine3D.resetPose();
+      }
+    }
+
+    btnMode2D.addEventListener('click', () => switchMode('2d'));
+    btnMode3D.addEventListener('click', () => switchMode('3d'));
+
+    // 物理模式切換 (定型 / Q彈回彈)
+    const btnPhysHold = document.getElementById('btn-phys-hold');
+    const btnPhysSpring = document.getElementById('btn-phys-spring');
+
+    btnPhysHold.addEventListener('click', () => {
+      AppState.physicsMode = 'hold';
+      btnPhysHold.className = 'py-1.5 px-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition-all';
+      btnPhysSpring.className = 'py-1.5 px-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition-all';
+    });
+
+    btnPhysSpring.addEventListener('click', () => {
+      AppState.physicsMode = 'spring';
+      btnPhysSpring.className = 'py-1.5 px-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition-all';
+      btnPhysHold.className = 'py-1.5 px-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition-all';
+    });
+
+    // 彈簧係數滑桿
+    document.getElementById('slider-stiffness').addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      AppState.stiffness = val / 100;
+      const label = val < 35 ? '柔軟果凍' : val < 70 ? '中等彈性' : '超強高彈';
+      document.getElementById('val-stiffness').textContent = label;
+    });
+
+    // 2D 預設角色按鈕
+    document.querySelectorAll('.preset-2d-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.preset-2d-btn').forEach((b) => {
+          b.className = 'preset-2d-btn py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex flex-col items-center gap-1 transition-all';
+        });
+        btn.className = 'preset-2d-btn py-2 px-2 rounded-xl border-2 border-amber-500 bg-amber-50/80 text-xs font-bold text-amber-900 flex flex-col items-center gap-1 transition-all';
+
+        const preset = btn.dataset.preset2d;
+        AppState.preset2d = preset;
+        engine2D.sourceImage = create2DPresetTexture(preset);
+        engine2D.rebuildSlices();
+        engine2D.resetPose();
+      });
+    });
+
+    // 2D 圖片上傳
+    document.getElementById('upload-2d').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          engine2D.sourceImage = img;
+          engine2D.rebuildSlices();
+          engine2D.resetPose();
+          showMilestoneToast(`🖼️ 已載入自訂圖片：${file.name}`);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // 2D 頭尾裁切比例滑桿
+    document.getElementById('slider-head-2d').addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      AppState.headRatio2d = val / 100;
+      document.getElementById('val-head-2d').textContent = `${val}%`;
+      engine2D.rebuildSlices();
+    });
+
+    document.getElementById('slider-tail-2d').addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      AppState.tailRatio2d = val / 100;
+      document.getElementById('val-tail-2d').textContent = `${val}%`;
+      engine2D.rebuildSlices();
+    });
+
+    document.getElementById('select-tile-mode').addEventListener('change', (e) => {
+      AppState.tileMode2d = e.target.value;
+    });
+
+    document.getElementById('select-path-mode').addEventListener('change', (e) => {
+      AppState.pathMode2d = e.target.value;
+    });
+
+    // 3D 預設模型按鈕
+    document.querySelectorAll('.preset-3d-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.preset-3d-btn').forEach((b) => {
+          b.className = 'preset-3d-btn py-2 px-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5 transition-all';
+        });
+        btn.className = 'preset-3d-btn py-2 px-2.5 rounded-xl border-2 border-amber-500 bg-amber-50/80 text-xs font-bold text-amber-900 flex items-center justify-center gap-1.5 transition-all';
+
+        const preset = btn.dataset.preset3d;
+        AppState.preset3d = preset;
+        document.getElementById('model-3d-status').classList.add('hidden');
+        engine3D.buildBuiltInLongcat3D(preset);
+      });
+    });
+
+    // 3D 模型上傳 (.glb / .gltf / .obj)
+    document.getElementById('upload-3d').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      engine3D.loadCustomModel(file);
+    });
+
+    // 3D 切割平面比例與主軸
+    document.getElementById('slider-head-3d').addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      AppState.headRatio3d = val / 100;
+      document.getElementById('val-head-3d').textContent = `${val}%`;
+      engine3D.applySpineDeformation();
+    });
+
+    document.getElementById('slider-tail-3d').addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      AppState.tailRatio3d = val / 100;
+      document.getElementById('val-tail-3d').textContent = `${val}%`;
+      engine3D.applySpineDeformation();
+    });
+
+    document.getElementById('select-3d-axis').addEventListener('change', (e) => {
+      AppState.axis3d = e.target.value;
+      engine3D.prepareDeformableMeshes();
+      engine3D.resetPose();
+    });
+
+    // 頂部功能鍵：音效開關 / 重置長度 / 截圖保存 PNG
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      const isMuted = sound.toggleMute();
+      document.getElementById('sound-icon').textContent = isMuted ? '🔇' : '🔊';
+      document.querySelector('#btn-sound span:last-child').textContent = isMuted ? '音效靜音' : '音效開啟';
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      AppState.autoDemo = false;
+      AppState.reachedMilestones.clear();
+      sound.playBoing();
+      triggerScreenShake();
+      if (AppState.mode === '2d') {
+        engine2D.resetPose();
+      } else {
+        engine3D.resetPose();
+      }
+    });
+
+    document.getElementById('btn-screenshot').addEventListener('click', () => {
+      // 合成淺色網格背景與當前 2D/3D 畫布為一張完整 PNG 截圖
+      const exportCanvas = document.createElement('canvas');
+      const sourceCanvas = AppState.mode === '2d' ? canvas2D : engine3D.renderer.domElement;
+      exportCanvas.width = sourceCanvas.width;
+      exportCanvas.height = sourceCanvas.height;
+      const ectx = exportCanvas.getContext('2d');
+
+      // 填充明亮工作室底色與網格
+      ectx.fillStyle = '#f8fafc';
+      ectx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+      ectx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ectx.lineWidth = 1;
+      const step = 40;
+      for (let x = 0; x < exportCanvas.width; x += step) {
+        ectx.beginPath(); ectx.moveTo(x, 0); ectx.lineTo(x, exportCanvas.height); ectx.stroke();
+      }
+      for (let y = 0; y < exportCanvas.height; y += step) {
+        ectx.beginPath(); ectx.moveTo(0, y); ectx.lineTo(exportCanvas.width, y); ectx.stroke();
+      }
+
+      if (AppState.mode === '3d') {
+        engine3D.render();
+      }
+      ectx.drawImage(sourceCanvas, 0, 0);
+
+      // 浮水印標籤
+      ectx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+      ectx.font = 'bold 20px sans-serif';
+      ectx.fillText(`LongCat Lab · 當前長度 ${AppState.currentMeters.toFixed(2)}m`, 28, exportCanvas.height - 28);
+
+      const link = document.createElement('a');
+      link.download = `LongCat-${AppState.mode.toUpperCase()}-${Date.now()}.png`;
+      link.href = exportCanvas.toDataURL('image/png');
+      link.click();
+
+      showMilestoneToast('📸 已成功匯出高畫質 PNG 截圖！');
+    });
+
+    // 自動波浪伸展展示
+    document.getElementById('btn-auto-demo').addEventListener('click', () => {
+      AppState.autoDemo = !AppState.autoDemo;
+      const btn = document.getElementById('btn-auto-demo');
+      if (AppState.autoDemo) {
+        btn.innerHTML = '<span>⏹️</span><span>停止自動展示</span>';
+        btn.classList.replace('bg-slate-900', 'bg-amber-600');
+      } else {
+        btn.innerHTML = '<span>✨</span><span>自動波浪伸展展示</span>';
+        btn.classList.replace('bg-amber-600', 'bg-slate-900');
+      }
+    });
+
+    // 右側面板收合功能
+    const btnTogglePanel = document.getElementById('btn-toggle-panel');
+    const panelBody = document.getElementById('panel-body');
+    let panelCollapsed = false;
+    btnTogglePanel.addEventListener('click', () => {
+      panelCollapsed = !panelCollapsed;
+      panelBody.classList.toggle('hidden', panelCollapsed);
+      btnTogglePanel.textContent = panelCollapsed ? '展開' : '收合';
+    });
+
+    // 視窗大小調整自適應
+    window.addEventListener('resize', () => {
+      engine2D.resize();
+      engine3D.resize();
+    });
+
+    // --------------------------------------------------------------------------
+    // 7. 主動畫迴圈 (Window Onload 啟動)
+    // --------------------------------------------------------------------------
+    let lastTimestamp = 0;
+
+    function mainLoop(timestamp) {
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000 || 0.016);
+      lastTimestamp = timestamp;
+      const timeSec = timestamp / 1000;
+
+      if (AppState.mode === '2d') {
+        engine2D.step(dt, timeSec);
+        engine2D.render();
+      } else {
+        engine3D.step(dt, timeSec);
+        engine3D.render();
+      }
+
+      requestAnimationFrame(mainLoop);
+    }
+
+    window.onload = function () {
+      engine2D.resize();
+      engine2D.resetPose();
+      requestAnimationFrame(mainLoop);
+    };
+  </script>
+</body>
+</html>
