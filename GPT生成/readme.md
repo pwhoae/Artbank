@@ -1,3 +1,6 @@
+GitHub
+壓縮建模+渲染
+日記 動畫找靈感 appstore
 針對我 分析ai可以幹什麼自動化/重複的苦力活
 https://youtu.be/AjS7bKciBdA?si=XeSNhLhubqG4hbCu 像魔術一樣驚訝 像烟花一樣記憶猶新
 生成工具卡牌3d效果 支持用戶上傳圖片
